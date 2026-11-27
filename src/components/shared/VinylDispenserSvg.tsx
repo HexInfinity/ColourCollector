@@ -28,64 +28,111 @@ export const VinylDispenserSvg: React.FC<VinylDispenserSvgProps> = ({
   const strokeW = active ? 3.5 : 3;
 
   if (variant === 'loop') {
-    // Plump 3D vinyl piggy/cannon blaster matching Pixel Flow personality
+    // Stylized 3D vinyl toy cannon (chubby barrel, dark-indigo wheels, gold axle caps & cascabel)
     return (
       <svg viewBox="0 0 64 64" className="vinyl-svg" aria-hidden="true">
         <defs>
-          <radialGradient id={gradId} cx="32%" cy="26%" r="72%">
+          <radialGradient id={gradId} cx="35%" cy="28%" r="72%">
             <stop offset="0%" stopColor={pal.specular} />
-            <stop offset="48%" stopColor={pal.fill} />
+            <stop offset="50%" stopColor={pal.fill} />
             <stop offset="100%" stopColor={pal.extrudeWall} />
           </radialGradient>
+          <linearGradient id={`${gradId}_gold`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="50%" stopColor="#facc15" />
+            <stop offset="100%" stopColor="#b45309" />
+          </linearGradient>
         </defs>
-        <ellipse cx="32" cy="58" rx="20" ry="4" fill="rgba(0,0,0,0.38)" />
-        {/* Pointy piggy ears */}
-        <path d="M18 22 L12 8 L26 16 Z" fill={pal.shade} stroke={outlineColor} strokeWidth="2.8" strokeLinejoin="round" />
-        <path d="M46 22 L52 8 L38 16 Z" fill={pal.shade} stroke={outlineColor} strokeWidth="2.8" strokeLinejoin="round" />
-        {/* Stubby feet */}
-        <rect x="17" y="48" width="10" height="9" rx="4.5" fill={pal.extrudeWall} stroke={outlineColor} strokeWidth="2.4" />
-        <rect x="37" y="48" width="10" height="9" rx="4.5" fill={pal.extrudeWall} stroke={outlineColor} strokeWidth="2.4" />
-        {/* Rounded 3D body */}
-        <rect x="12" y="14" width="40" height="38" rx="16" fill={`url(#${gradId})`} stroke={outlineColor} strokeWidth={strokeW} />
-        {/* Eyes & determined brows */}
-        <rect x="20" y="23" width="6" height="6.5" rx="3" fill="#111827" />
-        <rect x="38" y="23" width="6" height="6.5" rx="3" fill="#111827" />
-        <circle cx="21.5" cy="24.5" r="1.4" fill="#ffffff" />
-        <circle cx="39.5" cy="24.5" r="1.4" fill="#ffffff" />
-        <line x1="18" y1="20" x2="27" y2="23" stroke="#191630" strokeWidth="2.5" strokeLinecap="round" />
-        <line x1="46" y1="20" x2="37" y2="23" stroke="#191630" strokeWidth="2.5" strokeLinecap="round" />
-        {/* Forward cannon snout nozzle */}
-        <ellipse cx="32" cy="39" rx="11.5" ry="9" fill={pal.highlight} stroke="#191630" strokeWidth="2.6" />
-        <circle cx="32" cy="39" r="5" fill={blocked ? '#b45309' : '#0f172a'} />
-        <ellipse cx="23" cy="18" rx="6" ry="2" fill="rgba(255,255,255,0.58)" />
+        <ellipse cx="32" cy="58" rx="20" ry="4" fill="rgba(0,0,0,0.4)" />
+        {/* Gold cascabel knob at rear bottom */}
+        <circle cx="32" cy="54" r="4.5" fill={`url(#${gradId}_gold)`} stroke="#191630" strokeWidth="2.2" />
+        {/* Chunky dark-indigo side wheels */}
+        <rect x="8" y="25" width="9" height="23" rx="4.5" fill="#362c54" stroke="#191630" strokeWidth="2.4" />
+        <rect x="47" y="25" width="9" height="23" rx="4.5" fill="#362c54" stroke="#191630" strokeWidth="2.4" />
+        {/* Gold axle hub caps */}
+        <circle cx="9.5" cy="36.5" r="3.4" fill={`url(#${gradId}_gold)`} stroke="#191630" strokeWidth="1.8" />
+        <circle cx="54.5" cy="36.5" r="3.4" fill={`url(#${gradId}_gold)`} stroke="#191630" strokeWidth="1.8" />
+        {/* Plump tapered vinyl cannon barrel */}
+        <path
+          d="M17 44 C15 34, 18 22, 20 14 L44 14 C46 22, 49 34, 47 44 C45 51, 39 53, 32 53 C25 53, 19 51, 17 44 Z"
+          fill={`url(#${gradId})`}
+          stroke={outlineColor}
+          strokeWidth={strokeW}
+          strokeLinejoin="round"
+        />
+        {/* Thick rounded front muzzle lip */}
+        <ellipse
+          cx="32"
+          cy="14"
+          rx="14"
+          ry="7.5"
+          fill={pal.highlight}
+          stroke={outlineColor}
+          strokeWidth={strokeW}
+        />
+        {/* Deep hollow dark bore */}
+        <ellipse cx="32" cy="14" rx="8.5" ry="4.4" fill={blocked ? '#b45309' : '#181428'} />
+        {/* Glossy studio highlight */}
+        <ellipse cx="25" cy="30" rx="3.2" ry="9" transform="rotate(-8 25 30)" fill="rgba(255,255,255,0.45)" />
       </svg>
     );
   }
 
   if (variant === 'balloons') {
-    // Glossy 3D mini-ballista / swivel dart turret
+    // 3D Carnival Dart Quiver (pot of stylized brass-barrel darts with fins up)
     return (
       <svg viewBox="0 0 64 64" className="vinyl-svg" aria-hidden="true">
         <defs>
-          <radialGradient id={gradId} cx="32%" cy="26%" r="72%">
+          <radialGradient id={gradId} cx="32%" cy="28%" r="72%">
             <stop offset="0%" stopColor={pal.specular} />
-            <stop offset="50%" stopColor={pal.fill} />
+            <stop offset="52%" stopColor={pal.fill} />
             <stop offset="100%" stopColor={pal.extrudeWall} />
           </radialGradient>
+          <linearGradient id={`${gradId}_brass`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="45%" stopColor="#eab308" />
+            <stop offset="100%" stopColor="#92400e" />
+          </linearGradient>
         </defs>
-        <ellipse cx="32" cy="58" rx="20" ry="4" fill="rgba(0,0,0,0.36)" />
-        {/* Swivel pedestal */}
-        <rect x="15" y="45" width="34" height="10" rx="5" fill={pal.extrudeWall} stroke={outlineColor} strokeWidth="2.6" />
-        {/* Twin feathered darts loaded upright */}
-        <path d="M22 10 L26 24 L18 24 Z" fill="#f8fafc" stroke="#191630" strokeWidth="2.2" strokeLinejoin="round" />
-        <path d="M42 10 L46 24 L38 24 Z" fill="#f8fafc" stroke="#191630" strokeWidth="2.2" strokeLinejoin="round" />
-        {/* Domed turret housing */}
-        <rect x="13" y="21" width="38" height="28" rx="14" fill={`url(#${gradId})`} stroke={outlineColor} strokeWidth={strokeW} />
-        {/* Targeting visor & barrels */}
-        <rect x="20" y="27" width="24" height="10" rx="5" fill="#0f172a" />
-        <circle cx="27" cy="32" r="2.6" fill={blocked ? '#f59e0b' : pal.highlight} />
-        <circle cx="37" cy="32" r="2.6" fill={blocked ? '#f59e0b' : pal.highlight} />
-        <ellipse cx="23" cy="24" rx="6" ry="2" fill="rgba(255,255,255,0.56)" />
+        <ellipse cx="32" cy="58" rx="19" ry="4" fill="rgba(0,0,0,0.38)" />
+
+        {/* Three darts sitting fins-up inside the pot */}
+        {[
+          { x: 22, rot: -11 },
+          { x: 42, rot: 11 },
+          { x: 32, rot: 0 },
+        ].map((d, i) => (
+          <g key={i} transform={`translate(${d.x} 24) rotate(${d.rot})`}>
+            {/* Machined brass barrel */}
+            <rect x="-2.6" y="-6" width="5.2" height="15" rx="2" fill={`url(#${gradId}_brass)`} stroke="#191630" strokeWidth="1.8" />
+            {/* Vinyl dart flights (fins up) */}
+            <path d="M-6 -14 L0 -18 L6 -14 L4 -5 L-4 -5 Z" fill={pal.fill} stroke="#191630" strokeWidth="2" strokeLinejoin="round" />
+            <line x1="0" y1="-17" x2="0" y2="-5" stroke={pal.specular} strokeWidth="1.6" />
+          </g>
+        ))}
+
+        {/* Tapered glossy carnival quiver pot */}
+        <path
+          d="M16 32 L48 32 L44 53 Q32 57 20 53 Z"
+          fill={`url(#${gradId})`}
+          stroke={outlineColor}
+          strokeWidth={strokeW}
+          strokeLinejoin="round"
+        />
+        {/* Flared top rim */}
+        <rect
+          x="13"
+          y="27"
+          width="38"
+          height="8"
+          rx="4"
+          fill={pal.highlight}
+          stroke={outlineColor}
+          strokeWidth={strokeW}
+        />
+        <ellipse cx="32" cy="29.5" rx="14" ry="2.2" fill={blocked ? '#b45309' : '#181428'} opacity="0.55" />
+        {/* Specular shine */}
+        <ellipse cx="23" cy="40" rx="2.8" ry="6.5" fill="rgba(255,255,255,0.42)" />
       </svg>
     );
   }

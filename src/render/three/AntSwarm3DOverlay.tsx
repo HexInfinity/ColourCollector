@@ -20,7 +20,6 @@ import {
 import {
   buildBalloonMesh,
   buildPopBurstInstance,
-  buildQuiverMesh,
   buildStylizedDartInstance,
   createBalloonPopSharedAssets,
   type BalloonPopSharedAssets,
@@ -135,7 +134,7 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
       }
 
       const layout = computeBoardLayout(cssW, cssH, state.rows, state.cols, state.skin);
-      const { boardX, boardY, cellSize, gridW, nestY } = layout;
+      const { boardX, boardY, cellSize } = layout;
 
       // Sync 3D Tapered Balloons, Carnival Quivers & Flashy Pop Bursts for Balloon Pop mode
       const seenBalloonKeys = new Set<string>();
@@ -168,26 +167,6 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
             entry.group.scale.setScalar(cellSize * 0.92);
             entry.group.rotation.z = Math.sin(now * 0.0018 + r) * 0.05;
           }
-        }
-
-        // Dock Carnival Quivers along the lower rail
-        for (let si = 0; si < state.slots.length; si++) {
-          const sl = state.slots[si];
-          if (!sl || sl.remaining <= 0) continue;
-          seenQuiverSlots.add(si);
-          let qEntry = dockQuivers.get(si);
-          if (!qEntry || qEntry.color !== sl.color) {
-            if (qEntry) scene.remove(qEntry.group);
-            const group = buildQuiverMesh(sl.color, balloonShared);
-            qEntry = { group, color: sl.color };
-            dockQuivers.set(si, qEntry);
-            scene.add(group);
-          }
-          const qx = boardX + ((si + 0.5) / Math.max(1, state.maxSlots)) * gridW + juice.shakeOffsetX;
-          const qy = nestY + 4 + juice.shakeOffsetY;
-          qEntry.group.position.set(qx, -qy, 16);
-          qEntry.group.scale.setScalar(Math.max(14, cellSize * 1.05));
-          qEntry.group.rotation.x = 0.25;
         }
 
         // Spawn Flashy Pop Bursts on newly popping cells
