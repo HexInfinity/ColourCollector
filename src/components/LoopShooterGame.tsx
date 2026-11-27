@@ -6,7 +6,6 @@ import {
   applyLoopShuffle,
   canLaunchLoopBox,
   createLoopLevel,
-  getShooterLoopGeometry,
   launchFromQueue,
   launchFromSlot,
   tickLoopGame,
@@ -21,7 +20,11 @@ import type { AssistType, ColorId, DifficultyTier } from '../game/types';
 import { sfx } from '../render/audio';
 import { JuiceController } from '../render/juice';
 import { TOY_PALETTE } from '../render/palette';
-import { draw3DLoopShooter, getVoxelTileStamp } from '../render/toy3d';
+import { getVoxelTileStamp } from '../render/toy3d';
+import {
+  computeLoopBoardLayout,
+  LoopShooter3DOverlay,
+} from '../render/three/LoopShooter3DOverlay';
 import { SupplyQueue } from './SupplyQueue';
 import { DockTray } from './shared/DockTray';
 import { GameShell, type SharedPowerUp } from './shared/GameShell';
@@ -239,15 +242,12 @@ export const LoopShooterGame: React.FC<LoopShooterGameProps> = ({
     const rect = canvas.getBoundingClientRect();
     const cssW = rect.width;
     const cssH = rect.height;
-    const trackPad = 30;
-    const cellSize = Math.max(
-      5,
-      Math.floor(
-        Math.min((cssW - trackPad * 2) / state.cols, (cssH - trackPad * 2) / state.rows),
-      ),
+    const { cellSize, boardX, boardY } = computeLoopBoardLayout(
+      cssW,
+      cssH,
+      state.rows,
+      state.cols,
     );
-    const boardX = (cssW - cellSize * state.cols) / 2;
-    const boardY = (cssH - cellSize * state.rows) / 2;
     const col = Math.floor((e.clientX - rect.left - boardX) / cellSize);
     const row = Math.floor((e.clientY - rect.top - boardY) / cellSize);
     const color = state.grid[row]?.[col] as ColorId | null | undefined;
@@ -350,11 +350,23 @@ export const LoopShooterGame: React.FC<LoopShooterGameProps> = ({
       }}
     >
       <main className="board-stage">
-        <canvas
-          ref={canvasRef}
-          onClick={handleCanvasClick}
-          className={`board-canvas ${state.activeMode === 'clearColor' ? 'cursor-crosshair' : ''}`}
-        />
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            onClick={handleCanvasClick}
+            className={`board-canvas ${state.activeMode === 'clearColor' ? 'cursor-crosshair' : ''}`}
+          />
+          <LoopShooter3DOverlay gameStateRef={stateRef} juice={juiceRef.current} />
+        </div>
       </main>
 
       <section className="controls-stage">
@@ -398,46 +410,69 @@ function drawLoopCanvas(
   ctx.clearRect(0, 0, cssW, cssH);
   ctx.translate(juice.shakeOffsetX, juice.shakeOffsetY);
 
-  const trackPad = 30;
-  const cellSize = Math.max(
-    5,
-    Math.floor(Math.min((cssW - trackPad * 2) / state.cols, (cssH - trackPad * 2) / state.rows)),
+  const { cellSize, gridW, gridH, boardX, boardY, trackMarginPx } = computeLoopBoardLayout(
+    cssW,
+    cssH,
+    state.rows,
+    state.cols,
   );
-  const gridW = cellSize * state.cols;
-  const gridH = cellSize * state.rows;
-  const boardX = Math.floor((cssW - gridW) / 2);
-  const boardY = Math.floor((cssH - gridH) / 2);
+  const housingOut = trackMarginPx + Math.max(14, Math.round(cellSize * 0.56));
+  const grooveWidth = Math.max(16, Math.round(cellSize * 0.72));
 
-  // Outer sculpted 3D purple-magenta molded track housing
+  // Outer sculpted 3D purple-magenta molded track housing (widened for unclipped 3D cannons)
   ctx.save();
   ctx.shadowColor = 'rgba(10, 8, 28, 0.48)';
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 6;
   ctx.beginPath();
-  ctx.roundRect(boardX - 27, boardY - 27, gridW + 54, gridH + 54, 28);
-  ctx.fillStyle = '#4c1d95';
+  ctx.roundRect(
+    boardX - housingOut,
+    boardY - housingOut,
+    gridW + housingOut * 2,
+    gridH + housingOut * 2,
+    30,
+  );
+  ctx.fillStyle = '#6b21a8';
   ctx.fill();
   ctx.restore();
 
   ctx.beginPath();
-  ctx.roundRect(boardX - 27, boardY - 27, gridW + 54, gridH + 54, 28);
+  ctx.roundRect(
+    boardX - housingOut,
+    boardY - housingOut,
+    gridW + housingOut * 2,
+    gridH + housingOut * 2,
+    30,
+  );
   ctx.strokeStyle = '#c084fc';
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Recessed dark conveyor groove channel
+  // Recessed dark conveyor groove channel centered on the 1.15 * cellSize shooter path
   ctx.beginPath();
-  ctx.roundRect(boardX - 18, boardY - 18, gridW + 36, gridH + 36, 22);
+  ctx.roundRect(
+    boardX - trackMarginPx,
+    boardY - trackMarginPx,
+    gridW + trackMarginPx * 2,
+    gridH + trackMarginPx * 2,
+    24,
+  );
   ctx.strokeStyle = '#2e1065';
-  ctx.lineWidth = 14;
+  ctx.lineWidth = grooveWidth;
   ctx.stroke();
 
   // Animated clockwise roller dashes inside groove
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(boardX - 18, boardY - 18, gridW + 36, gridH + 36, 22);
+  ctx.roundRect(
+    boardX - trackMarginPx,
+    boardY - trackMarginPx,
+    gridW + trackMarginPx * 2,
+    gridH + trackMarginPx * 2,
+    24,
+  );
   ctx.strokeStyle = 'rgba(232, 121, 249, 0.42)';
-  ctx.lineWidth = 8;
+  ctx.lineWidth = Math.max(8, Math.round(grooveWidth * 0.52));
   ctx.setLineDash([7, 11]);
   ctx.lineDashOffset = -(now * 0.045);
   ctx.stroke();
@@ -445,7 +480,7 @@ function drawLoopCanvas(
 
   // Bottom-right Launcher Gate archway at loopPos = 0
   const gateX = boardX + gridW - cellSize * 0.2;
-  const gateY = boardY + gridH + 17;
+  const gateY = boardY + gridH + trackMarginPx;
   ctx.fillStyle = '#1e1b4b';
   ctx.strokeStyle = '#fde047';
   ctx.lineWidth = 2.2;
@@ -571,53 +606,7 @@ function drawLoopCanvas(
     ctx.restore();
   }
 
-  // Plasma bolts
-  for (const proj of state.projectiles) {
-    const sx = boardX + proj.fromX * cellSize;
-    const sy = boardY + proj.fromY * cellSize;
-    const tx = boardX + (proj.targetCol + 0.5) * cellSize;
-    const ty = boardY + (proj.targetRow + 0.5) * cellSize;
-    const px = sx + (tx - sx) * proj.progress;
-    const py = sy + (ty - sy) * proj.progress;
-    const pal = TOY_PALETTE[proj.color];
-
-    // Glowing plasma trail
-    const trailT = Math.max(0, proj.progress - 0.18);
-    ctx.strokeStyle = pal.specular;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(sx + (tx - sx) * trailT, sy + (ty - sy) * trailT);
-    ctx.lineTo(px, py);
-    ctx.stroke();
-
-    ctx.fillStyle = pal.fill;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(px, py, 4.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // 3D Vinyl Piggy Shooters riding orbital loop with firing recoil
-  for (const shooter of state.conveyorShooters) {
-    const geo = getShooterLoopGeometry(shooter.loopPos, state.rows, state.cols);
-    const cx = boardX + geo.x * cellSize;
-    const cy = boardY + geo.y * cellSize;
-    draw3DLoopShooter(
-      ctx,
-      cx,
-      cy,
-      geo.angle,
-      shooter.color,
-      shooter.ammo,
-      shooter.recoil ?? 0,
-      14,
-    );
-  }
-
-  // Particles
+  // Particles (3D cannons and candy orb projectiles are rendered in WebGL LoopShooter3DOverlay)
   for (const p of state.particles) {
     const alpha = Math.max(0, 1 - p.life / p.maxLife);
     ctx.globalAlpha = alpha;
