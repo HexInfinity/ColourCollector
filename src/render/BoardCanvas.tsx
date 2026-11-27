@@ -182,7 +182,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               jx,
               jy,
             );
-          } else {
+          } else if (skin !== 'bees') {
             const frozen = Boolean(gameState.iceGrid[r]?.[c]);
             const { canvas: stamp, extrudeDepth } = getVoxelTileStamp(
               color,
@@ -193,7 +193,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             );
             ctx.drawImage(stamp, x, y, cellSize, cellSize + extrudeDepth + 2);
 
-            if (highlight && skin !== 'bees' && (skin !== 'ants' || gameState.activeMode === 'clearColor')) {
+            if (highlight && (skin !== 'ants' || gameState.activeMode === 'clearColor')) {
               ctx.strokeStyle =
                 skin === 'nanobots' ? 'rgba(125, 211, 252, 0.92)' : 'rgba(255, 248, 225, 0.88)';
               ctx.lineWidth = 1.3;
@@ -205,12 +205,6 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 cellSize - 2.2,
                 Math.max(2, (cellSize - 2.2) * 0.2),
               );
-              ctx.stroke();
-            } else if (highlight && skin === 'bees') {
-              ctx.strokeStyle = '#ffffff';
-              ctx.lineWidth = 1.1;
-              ctx.beginPath();
-              ctx.arc(x + cellSize / 2, y + cellSize / 2, cellSize * 0.4, 0, Math.PI * 2);
               ctx.stroke();
             }
           }
@@ -258,8 +252,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         ctx.restore();
       }
 
-      // Draw high-contrast 3D collectors or darts (ants use WebGL AntSwarm3DOverlay)
-      if (skin !== 'ants') {
+      // Draw high-contrast 3D collectors or darts (ants and bees use WebGL AntSwarm3DOverlay)
+      if (skin !== 'ants' && skin !== 'bees') {
         for (const ant of gameState.ants) {
         let gx: number;
         let gy: number;

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { samplePath } from '../../game/pathfinding';
-import type { GameState } from '../../game/types';
+import type { ColorId, GameState } from '../../game/types';
 import { computeBoardLayout } from '../boardLayout';
 import { JuiceController } from '../juice';
 import {
@@ -10,6 +10,13 @@ import {
   createChibiAntSharedAssets,
   type ChibiAntInstance,
 } from './ChibiAnt3D';
+import {
+  applyChibiBeeFlight,
+  buildChibiBeeInstance,
+  buildChibiFlowerMesh,
+  createChibiBeeSharedAssets,
+  type ChibiBeeInstance,
+} from './ChibiBee3D';
 
 interface AntSwarm3DOverlayProps {
   gameState: GameState;
@@ -23,7 +30,7 @@ function lerp(a: number, b: number, t: number): number {
 
 /**
  * Transparent WebGL Three.js overlay aligned 1:1 to BoardCanvas's CSS pixel layout,
- * rendering 3D Chibi Vinyl Ants (`1.0w × 2.0l` board cubes) on top of the board & S-trails.
+ * rendering 3D Chibi Vinyl Ants (`ants`) and 3D Chibi Vinyl Bees + Glossy Flowers (`bees`).
  */
 export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
   gameState,
@@ -55,7 +62,6 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
     const camera = new THREE.OrthographicCamera(0, 320, 0, -320, -400, 400);
     camera.position.set(0, 0, 150);
 
-    // Studio lighting matching the candy-gloss vinyl look
     const hemiLight = new THREE.HemisphereLight('#d8d4ff', '#26213d', 1.05);
     scene.add(hemiLight);
 
@@ -71,8 +77,11 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
     warmRim.position.set(-0.8, -0.6, 0.25);
     scene.add(warmRim);
 
-    const shared = createChibiAntSharedAssets();
+    const antShared = createChibiAntSharedAssets();
+    const beeShared = createChibiBeeSharedAssets();
     const activeAnts = new Map<string, ChibiAntInstance>();
+    const activeBees = new Map<string, ChibiBeeInstance>();
+    const boardFlowers = new Map<string, { group: THREE.Group; color: ColorId; frozen: boolean }>();
 
     let lastW = 0;
     let lastH = 0;
@@ -104,23 +113,50 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
       const layout = computeBoardLayout(cssW, cssH, state.rows, state.cols, state.skin);
       const { boardX, boardY, cellSize } = layout;
 
-      const seenIds = new Set<string>();
-      for (const ant of state.ants) {
-        seenIds.add(ant.id);
-        let inst = activeAnts.get(ant.id);
-        if (!inst || inst.color !== ant.color) {
-          if (inst) {
-            scene.remove(inst.tiltGroup);
-          }
-          inst = buildChibiAntInstance(ant.color, shared);
-          activeAnts.set(ant.id, inst);
-          scene.add(inst.tiltGroup);
-        }
+      // Sync 3D Glossy Flowers for Honeycomb Bees mode
+      const seenFlowerKeys = new Set<string>();
+      if (state.skin === 'bees') {
+        const activeCrates = new Set(
+          state.crates.filter((c) => c.hp > 0).map((c) => `${c.row},${c.col}`),
+        );
+        for (let r = 0; r < state.rows; r++) {
+          for (let c = 0; c < state.cols; c++) {
+            const key = `${r},${c}`;
+            if (activeCrates.has(key)) continue;
+            const color = state.grid[r][c];
+            if (!color) continue;
+            const frozen = Boolean(state.iceGrid[r]?.[c]);
+            seenFlowerKeys.add(key);
 
+            let entry = boardFlowers.get(key);
+            if (!entry || entry.color !== color || entry.frozen !== frozen) {
+              if (entry) scene.remove(entry.group);
+              const group = buildChibiFlowerMesh(color, frozen, beeShared);
+              entry = { group, color, frozen };
+              boardFlowers.set(key, entry);
+              scene.add(group);
+            }
+            const fx = boardX + (c + 0.5) * cellSize + juice.shakeOffsetX;
+            const fy = boardY + (r + 0.5) * cellSize + juice.shakeOffsetY;
+            entry.group.position.set(fx, -fy, 6);
+            entry.group.scale.setScalar(cellSize);
+          }
+        }
+      }
+      for (const [key, entry] of boardFlowers.entries()) {
+        if (!seenFlowerKeys.has(key)) {
+          scene.remove(entry.group);
+          boardFlowers.delete(key);
+        }
+      }
+
+      const seenCollectorIds = new Set<string>();
+      for (const ant of state.ants) {
+        seenCollectorIds.add(ant.id);
         let gx: number;
         let gy: number;
         let angle: number;
-        let isWalking = true;
+        let isMoving = true;
 
         if (ant.phase === 'collecting') {
           const lastWp = ant.path[ant.path.length - 1] ?? {
@@ -132,7 +168,7 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
           gx = lerp(lastWp.x, tx, 0.35);
           gy = lerp(lastWp.y, ty, 0.35);
           angle = Math.atan2(ty - lastWp.y, tx - lastWp.x);
-          isWalking = false;
+          isMoving = false;
         } else {
           const pt = samplePath(ant.path, ant.progress);
           gx = pt.x;
@@ -144,19 +180,45 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
         const ax = boardX + gx * cellSize - Math.sin(angle) * latPx + juice.shakeOffsetX;
         const ay = boardY + gy * cellSize + Math.cos(angle) * latPx + juice.shakeOffsetY;
 
-        inst.tiltGroup.position.set(ax, -ay, 20);
-        inst.tiltGroup.scale.setScalar(cellSize);
-        inst.headingGroup.rotation.y = Math.PI / 2 - angle;
-        inst.carriedCube.visible = ant.phase === 'returning';
-
-        const walkPhase = isWalking ? now * 0.013 : 0;
-        applyChibiWalkPose(inst, walkPhase, isWalking);
+        if (state.skin === 'bees') {
+          let inst = activeBees.get(ant.id);
+          if (!inst || inst.color !== ant.color) {
+            if (inst) scene.remove(inst.tiltGroup);
+            inst = buildChibiBeeInstance(ant.color, beeShared);
+            activeBees.set(ant.id, inst);
+            scene.add(inst.tiltGroup);
+          }
+          inst.tiltGroup.position.set(ax, -ay, 26);
+          inst.tiltGroup.scale.setScalar(cellSize);
+          inst.headingGroup.rotation.y = Math.PI / 2 - angle;
+          inst.pollenCollar.visible = ant.phase === 'returning';
+          applyChibiBeeFlight(inst, now * 0.001, isMoving);
+        } else if (state.skin === 'ants') {
+          let inst = activeAnts.get(ant.id);
+          if (!inst || inst.color !== ant.color) {
+            if (inst) scene.remove(inst.tiltGroup);
+            inst = buildChibiAntInstance(ant.color, antShared);
+            activeAnts.set(ant.id, inst);
+            scene.add(inst.tiltGroup);
+          }
+          inst.tiltGroup.position.set(ax, -ay, 20);
+          inst.tiltGroup.scale.setScalar(cellSize);
+          inst.headingGroup.rotation.y = Math.PI / 2 - angle;
+          inst.carriedCube.visible = ant.phase === 'returning';
+          applyChibiWalkPose(inst, isMoving ? now * 0.013 : 0, isMoving);
+        }
       }
 
       for (const [id, inst] of activeAnts.entries()) {
-        if (!seenIds.has(id)) {
+        if (!seenCollectorIds.has(id) || state.skin !== 'ants') {
           scene.remove(inst.tiltGroup);
           activeAnts.delete(id);
+        }
+      }
+      for (const [id, inst] of activeBees.entries()) {
+        if (!seenCollectorIds.has(id) || state.skin !== 'bees') {
+          scene.remove(inst.tiltGroup);
+          activeBees.delete(id);
         }
       }
 
@@ -168,11 +230,14 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
 
     return () => {
       cancelAnimationFrame(rafId);
-      for (const inst of activeAnts.values()) {
-        scene.remove(inst.tiltGroup);
-      }
+      for (const inst of activeAnts.values()) scene.remove(inst.tiltGroup);
+      for (const inst of activeBees.values()) scene.remove(inst.tiltGroup);
+      for (const entry of boardFlowers.values()) scene.remove(entry.group);
       activeAnts.clear();
-      shared.dispose();
+      activeBees.clear();
+      boardFlowers.clear();
+      antShared.dispose();
+      beeShared.dispose();
       renderer.dispose();
     };
   }, [juice]);

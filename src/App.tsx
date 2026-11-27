@@ -813,7 +813,7 @@ export const App: React.FC = () => {
                 nowOverride={deepLink.stepMode ? simNow : undefined}
                 onSelectColorFromBoard={handleSelectColor}
               />
-              {state.skin === 'ants' && (
+              {(state.skin === 'ants' || state.skin === 'bees') && (
                 <AntSwarm3DOverlay
                   gameState={state}
                   juice={juiceRef.current}
