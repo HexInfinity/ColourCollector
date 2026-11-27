@@ -52,9 +52,9 @@
 | :--- | :--- |
 | **Ant Colony (Signed Off ✅)** | ![Ant Colony Target](./planned-reference-art/01_ant_colony_target.jpg) |
 | **Colour Cargo** *(renamed from Belt Triage)* | ![Colour Cargo Target](./planned-reference-art/02_colour_cargo_target.jpg) |
-| **Balloon Pop (Darts)** *(Next)* | ![Balloon Pop Darts Target](./planned-reference-art/03_balloon_pop_darts_target.jpg) |
+| **Balloon Pop (Darts) (Signed Off ✅)** | ![Balloon Pop Darts Target](./planned-reference-art/03_balloon_pop_darts_target.jpg) |
 | **Nuts & Bolts (Signed Off ✅)** | ![Nuts & Bolts Target](./planned-reference-art/04_nuts_bolts_target.jpg) |
-| **Loop Blaster (Cannons)** | ![Loop Blaster Cannons Target](./planned-reference-art/05_loop_blaster_cannons_target.jpg) |
+| **Loop Blaster (Cannons)** *(Next)* | ![Loop Blaster Cannons Target](./planned-reference-art/05_loop_blaster_cannons_target.jpg) |
 | **Nano Swarm** | ![Nano Swarm Target](./planned-reference-art/06_nano_swarm_target.png) |
 | **Honeycomb Bees (Signed Off ✅)** | ![Honeycomb Bees Target](./planned-reference-art/07_honeycomb_bees_target.png) |
 | **Liquid 3D** | ![Liquid 3D Target](./planned-reference-art/08_liquid_3d_target.png) |

@@ -17,6 +17,16 @@ import {
   createChibiBeeSharedAssets,
   type ChibiBeeInstance,
 } from './ChibiBee3D';
+import {
+  buildBalloonMesh,
+  buildPopBurstInstance,
+  buildQuiverMesh,
+  buildStylizedDartInstance,
+  createBalloonPopSharedAssets,
+  type BalloonPopSharedAssets,
+  type PopBurstInstance,
+  type StylizedDartInstance,
+} from './BalloonPop3D';
 
 interface AntSwarm3DOverlayProps {
   gameState: GameState;
@@ -79,18 +89,32 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
 
     const antShared = createChibiAntSharedAssets();
     const beeShared = createChibiBeeSharedAssets();
+    let balloonShared: BalloonPopSharedAssets | null = null;
     const activeAnts = new Map<string, ChibiAntInstance>();
     const activeBees = new Map<string, ChibiBeeInstance>();
     const boardFlowers = new Map<string, { group: THREE.Group; color: ColorId; frozen: boolean }>();
+    const boardBalloons = new Map<string, { group: THREE.Group; color: ColorId; armored: boolean }>();
+    const dockQuivers = new Map<number, { group: THREE.Group; color: ColorId }>();
+    const activeDarts = new Map<string, StylizedDartInstance>();
+    const activeBursts: PopBurstInstance[] = [];
+    const seenPopKeys = new Set<string>();
 
     let lastW = 0;
     let lastH = 0;
     let lastDpr = 0;
+    let lastFrameMs = performance.now();
     let rafId = 0;
 
     const renderFrame = (rafNow: number) => {
       const state = gameStateRef.current;
       const now = nowOverrideRef.current ?? rafNow;
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) * 0.001));
+      lastFrameMs = now;
+
+      if (state.skin === 'balloons' && !balloonShared) {
+        balloonShared = createBalloonPopSharedAssets(renderer);
+      }
+      scene.environment = state.skin === 'balloons' && balloonShared ? balloonShared.envTex : null;
 
       const dpr = Math.min(2.5, window.devicePixelRatio || 1);
       const rect = canvas.getBoundingClientRect();
@@ -111,7 +135,104 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
       }
 
       const layout = computeBoardLayout(cssW, cssH, state.rows, state.cols, state.skin);
-      const { boardX, boardY, cellSize } = layout;
+      const { boardX, boardY, cellSize, gridW, nestY } = layout;
+
+      // Sync 3D Tapered Balloons, Carnival Quivers & Flashy Pop Bursts for Balloon Pop mode
+      const seenBalloonKeys = new Set<string>();
+      const seenQuiverSlots = new Set<number>();
+      if (state.skin === 'balloons' && balloonShared) {
+        const activeCrates = new Set(
+          state.crates.filter((c) => c.hp > 0).map((c) => `${c.row},${c.col}`),
+        );
+        for (let r = 0; r < state.rows; r++) {
+          for (let c = 0; c < state.cols; c++) {
+            const key = `${r},${c}`;
+            if (activeCrates.has(key)) continue;
+            const color = state.grid[r][c];
+            if (!color) continue;
+            const armored = Boolean(state.iceGrid[r]?.[c]);
+            seenBalloonKeys.add(key);
+
+            let entry = boardBalloons.get(key);
+            if (!entry || entry.color !== color || entry.armored !== armored) {
+              if (entry) scene.remove(entry.group);
+              const group = buildBalloonMesh(color, armored, balloonShared);
+              entry = { group, color, armored };
+              boardBalloons.set(key, entry);
+              scene.add(group);
+            }
+            const bx = boardX + (c + 0.5) * cellSize + juice.shakeOffsetX;
+            const by = boardY + (r + 0.5) * cellSize + juice.shakeOffsetY;
+            const swayY = Math.sin(now * 0.0024 + c + r) * cellSize * 0.04;
+            entry.group.position.set(bx, -(by + swayY), 10);
+            entry.group.scale.setScalar(cellSize * 0.92);
+            entry.group.rotation.z = Math.sin(now * 0.0018 + r) * 0.05;
+          }
+        }
+
+        // Dock Carnival Quivers along the lower rail
+        for (let si = 0; si < state.slots.length; si++) {
+          const sl = state.slots[si];
+          if (!sl || sl.remaining <= 0) continue;
+          seenQuiverSlots.add(si);
+          let qEntry = dockQuivers.get(si);
+          if (!qEntry || qEntry.color !== sl.color) {
+            if (qEntry) scene.remove(qEntry.group);
+            const group = buildQuiverMesh(sl.color, balloonShared);
+            qEntry = { group, color: sl.color };
+            dockQuivers.set(si, qEntry);
+            scene.add(group);
+          }
+          const qx = boardX + ((si + 0.5) / Math.max(1, state.maxSlots)) * gridW + juice.shakeOffsetX;
+          const qy = nestY + 4 + juice.shakeOffsetY;
+          qEntry.group.position.set(qx, -qy, 16);
+          qEntry.group.scale.setScalar(Math.max(14, cellSize * 1.05));
+          qEntry.group.rotation.x = 0.25;
+        }
+
+        // Spawn Flashy Pop Bursts on newly popping cells
+        const currentPopIds = new Set<string>();
+        for (const pc of state.poppingCells) {
+          const pk = `${pc.row},${pc.col},${pc.color}`;
+          currentPopIds.add(pk);
+          if (!seenPopKeys.has(pk)) {
+            seenPopKeys.add(pk);
+            const burst = buildPopBurstInstance(pc.color, balloonShared);
+            const px = boardX + (pc.col + 0.5) * cellSize + juice.shakeOffsetX;
+            const py = boardY + (pc.row + 0.5) * cellSize + juice.shakeOffsetY;
+            burst.group.position.set(px, -py, 30);
+            burst.group.scale.setScalar(cellSize * 1.15);
+            scene.add(burst.group);
+            activeBursts.push(burst);
+          }
+        }
+        for (const oldKey of seenPopKeys) {
+          if (!currentPopIds.has(oldKey)) seenPopKeys.delete(oldKey);
+        }
+      }
+      for (const [key, entry] of boardBalloons.entries()) {
+        if (!seenBalloonKeys.has(key)) {
+          scene.remove(entry.group);
+          boardBalloons.delete(key);
+        }
+      }
+      for (const [si, qEntry] of dockQuivers.entries()) {
+        if (!seenQuiverSlots.has(si)) {
+          scene.remove(qEntry.group);
+          dockQuivers.delete(si);
+        }
+      }
+      for (let i = activeBursts.length - 1; i >= 0; i--) {
+        const b = activeBursts[i];
+        b.age += dtSec;
+        const p = b.age / b.maxAge;
+        if (p >= 1) {
+          scene.remove(b.group);
+          activeBursts.splice(i, 1);
+        } else {
+          b.update(p);
+        }
+      }
 
       // Sync 3D Glossy Flowers for Honeycomb Bees mode
       const seenFlowerKeys = new Set<string>();
@@ -180,7 +301,20 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
         const ax = boardX + gx * cellSize - Math.sin(angle) * latPx + juice.shakeOffsetX;
         const ay = boardY + gy * cellSize + Math.cos(angle) * latPx + juice.shakeOffsetY;
 
-        if (state.skin === 'bees') {
+        if (state.skin === 'balloons' && balloonShared) {
+          let inst = activeDarts.get(ant.id);
+          if (!inst || inst.color !== ant.color) {
+            if (inst) scene.remove(inst.root);
+            inst = buildStylizedDartInstance(ant.color, true, balloonShared);
+            activeDarts.set(ant.id, inst);
+            scene.add(inst.root);
+          }
+          inst.root.position.set(ax, -ay, 28);
+          inst.root.scale.setScalar(Math.max(12, cellSize * 0.95));
+          inst.root.rotation.z = -angle - Math.PI / 2;
+          inst.bodySpin.rotation.y = now * 0.0045;
+          inst.updateSparkles(now * 0.001);
+        } else if (state.skin === 'bees') {
           let inst = activeBees.get(ant.id);
           if (!inst || inst.color !== ant.color) {
             if (inst) scene.remove(inst.tiltGroup);
@@ -221,6 +355,12 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
           activeBees.delete(id);
         }
       }
+      for (const [id, inst] of activeDarts.entries()) {
+        if (!seenCollectorIds.has(id) || state.skin !== 'balloons') {
+          scene.remove(inst.root);
+          activeDarts.delete(id);
+        }
+      }
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(renderFrame);
@@ -232,12 +372,21 @@ export const AntSwarm3DOverlay: React.FC<AntSwarm3DOverlayProps> = ({
       cancelAnimationFrame(rafId);
       for (const inst of activeAnts.values()) scene.remove(inst.tiltGroup);
       for (const inst of activeBees.values()) scene.remove(inst.tiltGroup);
+      for (const inst of activeDarts.values()) scene.remove(inst.root);
       for (const entry of boardFlowers.values()) scene.remove(entry.group);
+      for (const entry of boardBalloons.values()) scene.remove(entry.group);
+      for (const q of dockQuivers.values()) scene.remove(q.group);
+      for (const b of activeBursts) scene.remove(b.group);
       activeAnts.clear();
       activeBees.clear();
+      activeDarts.clear();
       boardFlowers.clear();
+      boardBalloons.clear();
+      dockQuivers.clear();
+      activeBursts.length = 0;
       antShared.dispose();
       beeShared.dispose();
+      balloonShared?.dispose();
       renderer.dispose();
     };
   }, [juice]);

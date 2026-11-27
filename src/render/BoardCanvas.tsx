@@ -6,8 +6,6 @@ import { computeBoardLayout } from './boardLayout';
 import { JuiceController } from './juice';
 import { TOY_PALETTE } from './palette';
 import {
-  draw3DBalloon,
-  draw3DTurretOnRail,
   drawVinylCollector,
   getCrateStamp,
   getDioramaBoardStamp,
@@ -155,34 +153,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             gameState.activeMode === 'clearColor' ||
             (isExposed && activeSlotColors.has(color));
 
-          if (skin === 'balloons') {
-            const armored = Boolean(gameState.iceGrid[r]?.[c]);
-            let jx = 0;
-            let jy = 0;
-            for (const pc of gameState.poppingCells) {
-              const dr = r - pc.row;
-              const dc = c - pc.col;
-              const d = Math.hypot(dr, dc);
-              if (d > 0.1 && d <= 2.2) {
-                const kick = Math.sin((pc.life / pc.maxLife) * Math.PI) * (cellSize * 0.14);
-                jx += (dc / d) * kick;
-                jy += (dr / d) * kick;
-              }
-            }
-            draw3DBalloon(
-              ctx,
-              x,
-              y,
-              cellSize,
-              color,
-              armored,
-              highlight,
-              now,
-              r + c,
-              jx,
-              jy,
-            );
-          } else if (skin !== 'bees') {
+          if (skin !== 'bees' && skin !== 'balloons') {
             const frozen = Boolean(gameState.iceGrid[r]?.[c]);
             const { canvas: stamp, extrudeDepth } = getVoxelTileStamp(
               color,
@@ -211,26 +182,28 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         }
       }
 
-      // Draw shrinking 3D pop-off cubes
-      for (const pc of gameState.poppingCells) {
-        const t = Math.min(1, pc.life / pc.maxLife);
-        const s = 1 - t;
-        if (s <= 0.05) continue;
-        const pal = TOY_PALETTE[pc.color];
-        const cx = boardX + (pc.col + 0.5) * cellSize;
-        const cy = boardY + (pc.row + 0.5) * cellSize - Math.sin(t * Math.PI) * cellSize * 0.3;
-        const sz = cellSize * s;
-        ctx.save();
-        ctx.globalAlpha = 1 - t * 0.65;
-        ctx.fillStyle = pal.extrudeWall;
-        ctx.beginPath();
-        ctx.roundRect(cx - sz / 2, cy - sz / 2 + 2, sz, sz, Math.max(2, sz * 0.2));
-        ctx.fill();
-        ctx.fillStyle = pal.fill;
-        ctx.beginPath();
-        ctx.roundRect(cx - sz / 2, cy - sz / 2, sz, sz, Math.max(2, sz * 0.2));
-        ctx.fill();
-        ctx.restore();
+      // Draw shrinking 3D pop-off cubes (Balloon Pop uses WebGL 3D pop bursts)
+      if (skin !== 'balloons') {
+        for (const pc of gameState.poppingCells) {
+          const t = Math.min(1, pc.life / pc.maxLife);
+          const s = 1 - t;
+          if (s <= 0.05) continue;
+          const pal = TOY_PALETTE[pc.color];
+          const cx = boardX + (pc.col + 0.5) * cellSize;
+          const cy = boardY + (pc.row + 0.5) * cellSize - Math.sin(t * Math.PI) * cellSize * 0.3;
+          const sz = cellSize * s;
+          ctx.save();
+          ctx.globalAlpha = 1 - t * 0.65;
+          ctx.fillStyle = pal.extrudeWall;
+          ctx.beginPath();
+          ctx.roundRect(cx - sz / 2, cy - sz / 2 + 2, sz, sz, Math.max(2, sz * 0.2));
+          ctx.fill();
+          ctx.fillStyle = pal.fill;
+          ctx.beginPath();
+          ctx.roundRect(cx - sz / 2, cy - sz / 2, sz, sz, Math.max(2, sz * 0.2));
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       // Draw expanding shockwave rings
@@ -252,8 +225,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         ctx.restore();
       }
 
-      // Draw high-contrast 3D collectors or darts (ants and bees use WebGL AntSwarm3DOverlay)
-      if (skin !== 'ants' && skin !== 'bees') {
+      // Draw high-contrast 3D collectors or darts (ants, bees, and balloons use WebGL AntSwarm3DOverlay)
+      if (skin !== 'ants' && skin !== 'bees' && skin !== 'balloons') {
         for (const ant of gameState.ants) {
         let gx: number;
         let gy: number;
@@ -282,61 +255,22 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         const ax = boardX + gx * cellSize - Math.sin(angle) * latPx;
         const ay = boardY + gy * cellSize + Math.cos(angle) * latPx;
         const scale = Math.max(11, cellSize * 1.25);
-        const pal = TOY_PALETTE[ant.color];
         const carrying = ant.phase === 'returning';
         const walkCycle = isWalking ? now * 0.013 : 0;
         const bobY = isWalking ? -Math.abs(Math.sin(walkCycle)) * 1.5 : 0;
 
-        if (skin === 'balloons') {
-          // Aerodynamic dart motion trail
-          const backX = ax - Math.cos(angle) * cellSize * 1.4;
-          const backY = ay - Math.sin(angle) * cellSize * 1.4;
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-          ctx.lineWidth = 2.4;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(backX, backY);
-          ctx.lineTo(ax, ay);
-          ctx.stroke();
-          ctx.restore();
-          draw3DDart(ctx, ax, ay, angle, pal.fill, pal.shade, Math.max(10, cellSize * 0.95));
-        } else {
-            drawVinylCollector(
-              ctx,
-              skin,
-              ax,
-              ay + bobY,
-              angle,
-              ant.color,
-              carrying,
-              scale,
-              walkCycle,
-              now,
-            );
-          }
-        }
-      }
-
-      // Swiveling 3D Dock Turrets along the lower gallery rail in Balloon Pop mode
-      if (skin === 'balloons') {
-        for (let si = 0; si < gameState.slots.length; si++) {
-          const sl = gameState.slots[si];
-          if (!sl || sl.remaining <= 0) continue;
-          const turretX = boardX + ((si + 0.5) / Math.max(1, gameState.maxSlots)) * gridW;
-          const turretY = nestY - 2;
-          const activeDart = gameState.ants.find((a) => a.slotIndex === si);
-          let aimAngle = -Math.PI / 2;
-          let recoil = 0;
-          if (activeDart) {
-            const tx = boardX + (activeDart.targetCol + 0.5) * cellSize;
-            const ty = boardY + (activeDart.targetRow + 0.5) * cellSize;
-            aimAngle = Math.atan2(ty - turretY, tx - turretX);
-            if (activeDart.progress < 0.25) {
-              recoil = 1 - activeDart.progress / 0.25;
-            }
-          }
-          draw3DTurretOnRail(ctx, turretX, turretY, aimAngle, sl.color, recoil, 12);
+        drawVinylCollector(
+          ctx,
+          skin,
+          ax,
+          ay + bobY,
+          angle,
+          ant.color,
+          carrying,
+          scale,
+          walkCycle,
+          now,
+        );
         }
       }
 
@@ -390,41 +324,4 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
-}
-
-function draw3DDart(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  angle: number,
-  dartColor: string,
-  dartShade: string,
-  scale: number,
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-
-  ctx.fillStyle = dartShade;
-  ctx.beginPath();
-  ctx.moveTo(-scale * 0.7, 0);
-  ctx.lineTo(-scale * 1.0, -scale * 0.38);
-  ctx.lineTo(-scale * 0.35, -scale * 0.12);
-  ctx.lineTo(-scale * 0.35, scale * 0.12);
-  ctx.lineTo(-scale * 1.0, scale * 0.38);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = dartColor;
-  ctx.fillRect(-scale * 0.55, -scale * 0.11, scale * 0.9, scale * 0.22);
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.beginPath();
-  ctx.moveTo(scale * 0.35, -scale * 0.15);
-  ctx.lineTo(scale * 0.88, 0);
-  ctx.lineTo(scale * 0.35, scale * 0.15);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.restore();
 }
