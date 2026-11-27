@@ -6,11 +6,11 @@ on:
       deploy_target:
         description: 'Deploy target'
         required: true
-        default: 'appdistribution'
+        default: 'all'
         type: choice
         options:
-          - appdistribution
           - all
+          - appdistribution
           - hosting
       firebase_project:
         description: 'Firebase project ID'
@@ -30,7 +30,7 @@ on:
       release_notes:
         description: 'Release Notes for Testers'
         required: false
-        default: 'ColourCollector v0.1.0 Android APK release.'
+        default: 'ColourCollector v0.1.0 web & Android APK release.'
         type: string
 
 permissions:
@@ -77,9 +77,13 @@ jobs:
       - name: Build Web Production Bundle
         run: npm run build
 
-      - name: Sync Capacitor Android
+      - name: Ensure Capacitor Android Platform & Sync
         if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
-        run: npx cap sync android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
 
       - name: Build Android Debug APK
         if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
