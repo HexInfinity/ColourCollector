@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Crosshair, PlusSquare, Shuffle, Sparkles } from 'lucide-react';
-import { ConveyorSortGame } from './components/ConveyorSortGame';
+import { ColourCargoGame } from './components/ColourCargoGame';
 import { HomeScreen } from './components/HomeScreen';
 import { LiquidSortGame } from './components/LiquidSortGame';
 import { LoopShooterGame } from './components/LoopShooterGame';
@@ -687,7 +687,7 @@ export const App: React.FC = () => {
     return (
       <div className="app-shell">
         <div className="game-frame">
-          <ConveyorSortGame
+          <ColourCargoGame
             levelNumber={mp.currentLevel}
             difficulty={profile.difficulty}
             highestUnlocked={mp.highestUnlockedLevel}

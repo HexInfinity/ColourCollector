@@ -58,8 +58,8 @@ const ENGINE_CARDS: EngineCardMeta[] = [
   },
   {
     id: 'conveyor',
-    title: 'Belt Triage',
-    subtitle: 'Load matching trucks',
+    title: 'Colour Cargo',
+    subtitle: 'Sort blocks on the belt',
     accent: '#22c55e',
     icon: '🚚',
   },

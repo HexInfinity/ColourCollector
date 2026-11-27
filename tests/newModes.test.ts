@@ -7,6 +7,13 @@ import {
   tickConveyorGame,
 } from '../src/game/conveyorEngine';
 import {
+  createColourCargoLevel,
+  FRAGS_PER_BLOCK,
+  pourExposedCargoBlock,
+  solveCargoState,
+  tickColourCargo,
+} from '../src/game/colourCargoEngine';
+import {
   applyLoopClearColor,
   createLoopLevel,
   getEdgeExposedColors,
@@ -125,5 +132,28 @@ describe('conveyorEngine (Conveyor Belt Sort)', () => {
     state.trucks[1].blocks = ['blue'];
     expect(clearSortingTruck(state, 1)).toBe(true);
     expect(state.trucks[1].blocks).toHaveLength(0);
+  });
+});
+
+describe('colourCargoEngine (Colour Cargo 3D)', () => {
+  it('generates BFS-solvable levels across difficulty tiers and pours 20-bead groups up to belt limit', () => {
+    for (const lvl of [1, 2, 3, 5]) {
+      const state = createColourCargoLevel(lvl, 'standard');
+      const path = solveCargoState(
+        state.trucks.map((t) => t.bays.map((b) => b.color)),
+        state.trucks.map((t) => t.target),
+        Math.floor(state.maxBeltFragments / FRAGS_PER_BLOCK),
+      );
+      expect(path.length).toBeGreaterThan(0);
+    }
+
+    const st = createColourCargoLevel(2, 'standard');
+    expect(st.maxBeltFragments).toBe(100);
+    expect(pourExposedCargoBlock(st, 0)).toBe(true);
+    expect(st.pourStreams.length).toBe(FRAGS_PER_BLOCK);
+    for (let i = 0; i < 30; i++) {
+      tickColourCargo(st, 0.05, 1);
+    }
+    expect(st.beltFragments.length).toBe(FRAGS_PER_BLOCK);
   });
 });
