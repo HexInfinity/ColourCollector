@@ -1,6 +1,10 @@
 name: Firebase Deploy & App Distribution
 
 on:
+  push:
+    branches:
+      - master
+      - main
   workflow_dispatch:
     inputs:
       deploy_target:
@@ -52,7 +56,7 @@ jobs:
           cache: 'npm'
 
       - name: Setup Java 21 (for Android Build)
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -60,7 +64,7 @@ jobs:
           cache: 'gradle'
 
       - name: Setup Android SDK Platform & Accept Licenses
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" || true
@@ -78,7 +82,7 @@ jobs:
         run: npm run build
 
       - name: Ensure Capacitor Android Platform & Sync
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
@@ -86,28 +90,28 @@ jobs:
           npx cap sync android
 
       - name: Build Android Debug APK
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
       - name: Upload APK Workflow Artifact
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
         uses: actions/upload-artifact@v4
         with:
           name: colourcollector-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Deploy to Firebase Hosting
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'hosting' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'hosting' }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
-          npx -y firebase-tools@latest deploy --only "hosting:${{ inputs.hosting_target }}" --project "${{ inputs.firebase_project }}" --message "${{ inputs.release_notes }}" --token "$FIREBASE_TOKEN"
+          npx -y firebase-tools@latest deploy --only "hosting:${{ inputs.hosting_target || 'colourcollector' }}" --project "${{ inputs.firebase_project || 'hexinfinity-sakj' }}" --message "${{ inputs.release_notes || 'ColourCollector v0.1.0 web & Android APK release.' }}" --token "$FIREBASE_TOKEN"
 
       - name: Upload APK to Firebase App Distribution
-        if: ${{ inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
+        if: ${{ github.event_name == 'push' || inputs.deploy_target == 'all' || inputs.deploy_target == 'appdistribution' }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
@@ -118,7 +122,7 @@ jobs:
           fi
           npx -y firebase-tools@latest appdistribution:distribute android/app/build/outputs/apk/debug/app-debug.apk \
             --app "$FIREBASE_ANDROID_APP_ID" \
-            --testers "${{ inputs.testers }}" \
-            --release-notes "${{ inputs.release_notes }}" \
-            --project "${{ inputs.firebase_project }}" \
+            --testers "${{ inputs.testers || 'ajmckenna88@googlemail.com' }}" \
+            --release-notes "${{ inputs.release_notes || 'ColourCollector v0.1.0 web & Android APK release.' }}" \
+            --project "${{ inputs.firebase_project || 'hexinfinity-sakj' }}" \
             --token "$FIREBASE_TOKEN"
