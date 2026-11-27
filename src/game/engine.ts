@@ -315,7 +315,7 @@ export function tickGame(
       } else {
         ant.phase = 'collecting';
         ant.progress = 0;
-        ant.tripDuration = 0.12;
+        ant.tripDuration = 0.24;
       }
     } else if (ant.phase === 'collecting' && ant.progress >= 1) {
       const key = cellKey(ant.targetRow, ant.targetCol);
@@ -352,8 +352,9 @@ export function tickGame(
         }
       }
 
-      const holeX = state.cols / 2;
-      const holeY = state.rows + 1.45;
+      const holeX =
+        ((ant.slotIndex + 0.5) / Math.max(1, state.maxSlots)) * state.cols;
+      const holeY = state.rows + 1.85;
 
       let returnPath: PathPoint[];
       if (isCrawler) {
@@ -363,7 +364,7 @@ export function tickGame(
         };
         const startR = Math.round(lastWp.y - 0.5);
         const startC = Math.round(lastWp.x - 0.5);
-        const goalC = Math.floor(state.cols / 2);
+        const goalC = Math.max(0, Math.min(state.cols - 1, Math.round(holeX - 0.5)));
         const crawlBack = findCrawlPath(
           state.grid,
           startR,
@@ -385,7 +386,7 @@ export function tickGame(
       ant.path = returnPath;
       ant.phase = 'returning';
       ant.progress = 0;
-      ant.tripDuration = Math.max(0.32, len * 0.065);
+      ant.tripDuration = Math.max(0.72, len * 0.145);
     } else if (ant.phase === 'returning' && ant.progress >= 1) {
       state.ants.splice(i, 1);
     }
@@ -473,10 +474,10 @@ export function tickGame(
           state.exposureMode,
           state.crates,
         );
-        toPath = [{ x: slotGridX, y: state.rows + 2.4 }, ...crawl];
+        toPath = [{ x: slotGridX, y: state.rows + 1.85 }, ...crawl];
       } else {
         toPath = [
-          { x: slotGridX, y: state.rows + 2.4 },
+          { x: slotGridX, y: state.rows + 1.85 },
           { x: target.col + 0.5, y: target.row + 0.5 },
         ];
       }
@@ -490,12 +491,15 @@ export function tickGame(
         targetCol: target.col,
         phase: 'to_target',
         progress: 0,
-        tripDuration: Math.max(0.32, len * (state.skin === 'balloons' ? 0.032 : 0.065)),
+        tripDuration:
+          state.skin === 'balloons'
+            ? Math.max(0.32, len * 0.032)
+            : Math.max(0.72, len * 0.145),
         path: toPath,
         lateralOffset: ((state.antSpawnSeq++ % 3) - 1) * 0.18,
       };
       state.ants.push(ant);
-      state.dispatchCooldowns[i] = isCrawler ? 0.19 : 0.14;
+      state.dispatchCooldowns[i] = isCrawler ? 0.40 : state.skin === 'bees' ? 0.30 : 0.14;
     }
   }
 

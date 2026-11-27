@@ -146,7 +146,7 @@ export const VinylDispenserSvg: React.FC<VinylDispenserSvgProps> = ({
               cy={py}
               r="9.5"
               fill={`url(#${gradId})`}
-              stroke={outlineColor}
+              stroke={color === 'dark' ? pal.highlight : outlineColor}
               strokeWidth={strokeW}
             />
           );
@@ -198,55 +198,119 @@ export const VinylDispenserSvg: React.FC<VinylDispenserSvgProps> = ({
     );
   }
 
-  // Default & 'ants': Plump glossy coloured 3D vinyl Ant figurine (or blaster critter)
+  // Default & 'ants': Top-down 3-segment glossy 3D vinyl Ant facing upward (-Y)
+  const gStop0 =
+    color === 'dark' ? '#dcd6ff' : color === 'white' ? '#ffffff' : pal.specular;
+  const gStop1 =
+    color === 'dark' ? '#7e74b5' : color === 'white' ? '#f1f5f9' : pal.highlight;
+  const gStop2 =
+    color === 'dark' ? '#463f6e' : color === 'white' ? '#cbd5e1' : pal.fill;
+  const gStop3 =
+    color === 'dark' ? '#211c3a' : color === 'white' ? '#64748b' : pal.shade;
+  const legColor =
+    color === 'dark' ? pal.highlight : color === 'white' ? '#cbd5e1' : pal.fill;
+  const antOutline = active ? '#fff7d6' : '#151029';
+  const antStrokeW = active ? 2.1 : 1.7;
+
   return (
     <svg viewBox="0 0 64 64" className="vinyl-svg" aria-hidden="true">
       <defs>
-        <radialGradient id={gradId} cx="32%" cy="26%" r="72%">
-          <stop offset="0%" stopColor={pal.specular} />
-          <stop offset="48%" stopColor={pal.fill} />
-          <stop offset="100%" stopColor={pal.extrudeWall} />
+        <radialGradient id={gradId} cx="34%" cy="28%" r="70%">
+          <stop offset="0%" stopColor={gStop0} />
+          <stop offset="28%" stopColor={gStop1} />
+          <stop offset="64%" stopColor={gStop2} />
+          <stop offset="100%" stopColor={gStop3} />
         </radialGradient>
       </defs>
-      <ellipse cx="32" cy="58" rx="20" ry="4" fill="rgba(0,0,0,0.36)" />
-      {/* Antennae / ears */}
-      <path d="M23 15 Q17 6 12 9" stroke={outlineColor} strokeWidth="3.2" fill="none" strokeLinecap="round" />
-      <path d="M41 15 Q47 6 52 9" stroke={outlineColor} strokeWidth="3.2" fill="none" strokeLinecap="round" />
-      <circle cx="12" cy="9" r="3" fill={pal.highlight} stroke="#191630" strokeWidth="1.8" />
-      <circle cx="52" cy="9" r="3" fill={pal.highlight} stroke="#191630" strokeWidth="1.8" />
-      {/* Stubby toy feet */}
-      <ellipse cx="21" cy="53" rx="6.5" ry="4.5" fill={pal.shade} stroke={outlineColor} strokeWidth="2.4" />
-      <ellipse cx="43" cy="53" rx="6.5" ry="4.5" fill={pal.shade} stroke={outlineColor} strokeWidth="2.4" />
-      {/* Plump 3D torso/abdomen */}
-      <rect
-        x="14"
-        y="26"
-        width="36"
-        height="27"
-        rx="13"
-        fill={`url(#${gradId})`}
-        stroke={outlineColor}
-        strokeWidth={strokeW}
-      />
-      {/* Plump 3D head */}
+      {/* Soft cast shadow on bay floor */}
+      <ellipse cx="32" cy="56" rx="16" ry="4.5" fill="rgba(0,0,0,0.42)" />
+
+      {/* 6 curved colour-matched 3D vinyl legs (under-stroke + coloured fill) */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {[
+          'M24 26 Q14 23 11 17',
+          'M24 32 Q12 32 10 36',
+          'M23 39 Q12 45 12 52',
+          'M40 26 Q50 23 53 17',
+          'M40 32 Q52 32 54 36',
+          'M41 39 Q52 45 52 52',
+        ].map((d, i) => (
+          <React.Fragment key={i}>
+            <path d={d} stroke="#140f26" strokeWidth="5.2" />
+            <path d={d} stroke={legColor} strokeWidth="2.9" />
+          </React.Fragment>
+        ))}
+      </g>
+
+      {/* Curved clubbed antennae */}
+      <path d="M26 15 Q20 6 15 8" stroke="#140f26" strokeWidth="4.2" fill="none" strokeLinecap="round" />
+      <path d="M26 15 Q20 6 15 8" stroke={legColor} strokeWidth="2.3" fill="none" strokeLinecap="round" />
+      <circle cx="15" cy="8" r="2.7" fill={gStop1} stroke="#151029" strokeWidth="1.4" />
+      <path d="M38 15 Q44 6 49 8" stroke="#140f26" strokeWidth="4.2" fill="none" strokeLinecap="round" />
+      <path d="M38 15 Q44 6 49 8" stroke={legColor} strokeWidth="2.3" fill="none" strokeLinecap="round" />
+      <circle cx="49" cy="8" r="2.7" fill={gStop1} stroke="#151029" strokeWidth="1.4" />
+
+      {/* 1. Plump 3D glossy Abdomen / Gaster */}
       <ellipse
         cx="32"
-        cy="24"
-        rx="18"
-        ry="14"
+        cy="46"
+        rx="12.5"
+        ry="11"
         fill={`url(#${gradId})`}
-        stroke={outlineColor}
-        strokeWidth={strokeW}
+        stroke={antOutline}
+        strokeWidth={antStrokeW}
       />
-      {/* Big expressive eyes */}
-      <ellipse cx="25" cy="23" rx="4.6" ry="5.4" fill="#ffffff" stroke="#191630" strokeWidth="1.8" />
-      <ellipse cx="39" cy="23" rx="4.6" ry="5.4" fill="#ffffff" stroke="#191630" strokeWidth="1.8" />
-      <circle cx="25.5" cy="23.5" r="2.3" fill={blocked ? '#b45309' : '#111827'} />
-      <circle cx="39.5" cy="23.5" r="2.3" fill={blocked ? '#b45309' : '#111827'} />
-      <circle cx="26.3" cy="22" r="0.9" fill="#ffffff" />
-      <circle cx="40.3" cy="22" r="0.9" fill="#ffffff" />
-      {/* Top specular pill */}
-      <ellipse cx="24" cy="14" rx="6" ry="2.2" fill="rgba(255,255,255,0.58)" />
+      <ellipse cx="26.5" cy="40.5" rx="4.2" ry="2.3" transform="rotate(-24 26.5 40.5)" fill="rgba(255,255,255,0.62)" />
+
+      {/* 2. Distinct middle 3D glossy Thorax bead */}
+      <ellipse
+        cx="32"
+        cy="31.5"
+        rx="8"
+        ry="7"
+        fill={`url(#${gradId})`}
+        stroke={antOutline}
+        strokeWidth={antStrokeW}
+      />
+      <ellipse cx="29" cy="28" rx="2.6" ry="1.5" transform="rotate(-20 29 28)" fill="rgba(255,255,255,0.58)" />
+
+      {/* 3. Sculpted glossy Head sphere */}
+      <ellipse
+        cx="32"
+        cy="19"
+        rx="10.5"
+        ry="9.5"
+        fill={`url(#${gradId})`}
+        stroke={antOutline}
+        strokeWidth={antStrokeW}
+      />
+      <ellipse cx="28" cy="14" rx="3.4" ry="1.7" transform="rotate(-20 28 14)" fill="rgba(255,255,255,0.62)" />
+
+      {/* Side-mounted big expressive white eyes */}
+      <ellipse
+        cx="23.5"
+        cy="17.5"
+        rx="3.8"
+        ry="4.4"
+        transform="rotate(-14 23.5 17.5)"
+        fill="#ffffff"
+        stroke="#151029"
+        strokeWidth="1.6"
+      />
+      <ellipse
+        cx="40.5"
+        cy="17.5"
+        rx="3.8"
+        ry="4.4"
+        transform="rotate(14 40.5 17.5)"
+        fill="#ffffff"
+        stroke="#151029"
+        strokeWidth="1.6"
+      />
+      <circle cx="23.2" cy="16.5" r="2.0" fill={blocked ? '#b45309' : '#111827'} />
+      <circle cx="40.8" cy="16.5" r="2.0" fill={blocked ? '#b45309' : '#111827'} />
+      <circle cx="24" cy="15.3" r="0.8" fill="#ffffff" />
+      <circle cx="40" cy="15.3" r="0.8" fill="#ffffff" />
     </svg>
   );
 };

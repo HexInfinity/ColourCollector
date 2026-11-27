@@ -69,14 +69,19 @@ export function getVoxelTileStamp(
     }
 
     // Glossy top petals
-    ctx.fillStyle = pal.fill;
     for (let i = 0; i < 5; i++) {
       const a = (Math.PI * 2 * i) / 5 - Math.PI / 2;
       const px = cx + Math.cos(a) * (r * 0.48);
       const py = cy + Math.sin(a) * (r * 0.48);
+      ctx.fillStyle = pal.fill;
       ctx.beginPath();
       ctx.arc(px, py, r * 0.42, 0, Math.PI * 2);
       ctx.fill();
+      if (color === 'dark') {
+        ctx.strokeStyle = '#8b82bd';
+        ctx.lineWidth = 1.05;
+        ctx.stroke();
+      }
     }
 
     // Warm 11 o'clock specular on top petal
@@ -97,14 +102,17 @@ export function getVoxelTileStamp(
     ctx.arc(cx, cy, Math.max(2, r * 0.34), 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // 2.5D Ambient Occlusion drop shadow below front wall
-    ctx.fillStyle = 'rgba(10, 8, 28, 0.42)';
+    // 2.5D Ambient Occlusion drop shadow below cushion cube
+    ctx.fillStyle = 'rgba(8, 6, 24, 0.48)';
     ctx.beginPath();
-    ctx.roundRect(bx + 0.5, by + 2, bs, bs + extrudeDepth, radius);
+    ctx.roundRect(bx + 0.6, by + 2.4, bs, bs + extrudeDepth, radius);
     ctx.fill();
 
-    // Vertical front extrusion wall
-    ctx.fillStyle = pal.extrudeWall;
+    // Vertical front extrusion wall with warm-to-deep shadow bevel
+    const wallVert = ctx.createLinearGradient(0, by + bs * 0.45, 0, by + bs + extrudeDepth);
+    wallVert.addColorStop(0, pal.extrudeWall);
+    wallVert.addColorStop(1, pal.shade);
+    ctx.fillStyle = wallVert;
     ctx.beginPath();
     ctx.roundRect(bx, by + 1, bs, bs + extrudeDepth - 1, radius);
     ctx.fill();
@@ -113,32 +121,40 @@ export function getVoxelTileStamp(
     const wallGrad = ctx.createLinearGradient(bx, 0, bx + bs, 0);
     wallGrad.addColorStop(0, 'rgba(255,255,255,0.12)');
     wallGrad.addColorStop(0.65, 'rgba(0,0,0,0)');
-    wallGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+    wallGrad.addColorStop(1, 'rgba(0,0,0,0.24)');
     ctx.fillStyle = wallGrad;
     ctx.beginPath();
     ctx.roundRect(bx, by + bs * 0.5, bs, bs * 0.5 + extrudeDepth, radius);
     ctx.fill();
 
-    // Top face body
-    ctx.fillStyle = pal.fill;
+    // Plump glossy top cushion gradient (no harsh white rectangle stroke!)
+    const topGrad = ctx.createLinearGradient(bx, by, bx + bs, by + bs);
+    topGrad.addColorStop(0, color === 'white' ? '#ffffff' : pal.highlight);
+    topGrad.addColorStop(0.45, pal.fill);
+    topGrad.addColorStop(1, pal.extrudeWall);
+    ctx.fillStyle = topGrad;
     ctx.beginPath();
     ctx.roundRect(bx, by, bs, bs, radius);
     ctx.fill();
 
-    // Warm top-left rim catch-light
-    ctx.strokeStyle = pal.rimLight;
-    ctx.globalAlpha = 0.6;
-    ctx.lineWidth = 1.1;
+    // Soft top-left catchlight edge only
+    ctx.strokeStyle = pal.specular;
+    ctx.globalAlpha = color === 'white' ? 0.72 : 0.42;
+    ctx.lineWidth = 1.05;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.roundRect(bx + 0.6, by + 0.6, bs - 1.2, bs - 1.2, Math.max(1.5, radius - 0.5));
+    ctx.moveTo(bx + radius * 0.65, by + bs * 0.62);
+    ctx.lineTo(bx + radius * 0.65, by + radius);
+    ctx.quadraticCurveTo(bx + radius * 0.65, by + 0.8, bx + radius, by + 0.8);
+    ctx.lineTo(bx + bs * 0.78, by + 0.8);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
     // 11 o'clock specular shine pill
     ctx.fillStyle = pal.specular;
-    ctx.globalAlpha = 0.52;
+    ctx.globalAlpha = 0.5;
     ctx.beginPath();
-    ctx.roundRect(bx + 1.5, by + 1.4, Math.max(2.5, bs * 0.48), Math.max(1.5, bs * 0.2), radius * 0.6);
+    ctx.roundRect(bx + 1.8, by + 1.6, Math.max(2.5, bs * 0.44), Math.max(1.4, bs * 0.17), radius * 0.6);
     ctx.fill();
     ctx.globalAlpha = 1;
 
@@ -260,16 +276,22 @@ export function getDioramaBoardStamp(
 
   const theme = DIORAMA_THEMES[skin] ?? DIORAMA_THEMES.ants;
 
-  // Soft diorama drop shadow
+  // Soft diorama drop shadow + extruded 3D lower tray skirt
   ctx.save();
-  ctx.shadowColor = 'rgba(10, 8, 30, 0.38)';
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 6;
+  ctx.shadowColor = 'rgba(6, 4, 20, 0.56)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 8;
+  ctx.beginPath();
+  ctx.roundRect(boardX - 13, boardY - 8, gridW + 26, gridH + 30, 22);
+  ctx.fillStyle = '#3f426e';
+  ctx.fill();
+  ctx.restore();
+
+  // Top molded diorama bezel
   ctx.beginPath();
   ctx.roundRect(boardX - 13, boardY - 13, gridW + 26, gridH + 30, 22);
   ctx.fillStyle = theme.frameOuter;
   ctx.fill();
-  ctx.restore();
 
   // Rim highlight & stroke
   ctx.beginPath();
@@ -317,19 +339,21 @@ export function getDioramaBoardStamp(
     ctx.stroke();
   }
 
-  // Molded collection hole / portal / hive below frame
-  const holeGrad = ctx.createRadialGradient(nestX, nestY + 1, 2, nestX, nestY, 26);
-  holeGrad.addColorStop(0, theme.holeInner);
-  holeGrad.addColorStop(0.76, theme.holeOuter);
-  holeGrad.addColorStop(1, theme.frameOuter);
+  // Molded portal / hive below frame (skipped on Ants so ants march cleanly up from dock trails)
+  if (skin !== 'ants') {
+    const holeGrad = ctx.createRadialGradient(nestX, nestY + 1, 2, nestX, nestY, 26);
+    holeGrad.addColorStop(0, theme.holeInner);
+    holeGrad.addColorStop(0.76, theme.holeOuter);
+    holeGrad.addColorStop(1, theme.frameOuter);
 
-  ctx.fillStyle = holeGrad;
-  ctx.beginPath();
-  ctx.ellipse(nestX, nestY, 26, 10.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = theme.holeRim;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+    ctx.fillStyle = holeGrad;
+    ctx.beginPath();
+    ctx.ellipse(nestX, nestY, 26, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = theme.holeRim;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
 
   if (boardStampCache.size > 16) boardStampCache.clear();
   boardStampCache.set(key, canvas);
@@ -405,11 +429,12 @@ export function drawVinylCollector(
     ctx.fill();
     ctx.stroke();
 
-    // Classic golden yellow + dark black stripes
+    // Classic golden yellow + dark black stripes + matching flower pollen collar
     draw3DSphere(ctx, 0, 0, scale * 0.55, scale * 0.38, '#fff08a', '#ffd426', '#ca8a04');
     ctx.fillStyle = '#1e1b18';
     ctx.fillRect(-scale * 0.32, -scale * 0.28, scale * 0.16, scale * 0.56);
     ctx.fillRect(scale * 0.02, -scale * 0.31, scale * 0.16, scale * 0.62);
+    draw3DSphere(ctx, scale * 0.24, 0, scale * 0.16, scale * 0.27, pal.highlight, pal.fill, pal.shade);
 
     // Cute head + eyes
     draw3DSphere(ctx, scale * 0.44, 0, scale * 0.22, scale * 0.22, '#57534e', '#292524', '#0c0a09');
@@ -438,8 +463,8 @@ export function drawVinylCollector(
     ctx.translate(x, y);
     ctx.rotate(angle);
 
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = carryColor === 'dark' ? pal.highlight : pal.fill;
+    ctx.lineWidth = 2.1;
     ctx.lineCap = 'round';
     const legs = [
       { x: -scale * 0.22, side: -1, phase: 0 },
@@ -456,8 +481,8 @@ export function drawVinylCollector(
       ctx.stroke();
     }
 
-    draw3DSphere(ctx, 0, 0, scale * 0.48, scale * 0.38, '#f8fafc', '#94a3b8', '#334155');
-    ctx.strokeStyle = '#e0f2fe';
+    draw3DSphere(ctx, 0, 0, scale * 0.48, scale * 0.38, pal.specular, pal.fill, pal.extrudeWall);
+    ctx.strokeStyle = pal.highlight;
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
@@ -466,7 +491,7 @@ export function drawVinylCollector(
     ctx.roundRect(scale * 0.1, -scale * 0.22, scale * 0.28, scale * 0.44, 4);
     ctx.fill();
 
-    ctx.fillStyle = pal.fill;
+    ctx.fillStyle = pal.specular;
     ctx.beginPath();
     ctx.arc(scale * 0.24, 0, scale * 0.13, 0, Math.PI * 2);
     ctx.fill();
@@ -478,11 +503,22 @@ export function drawVinylCollector(
     return;
   }
 
-  // High-contrast 3D vinyl Ant (bright warm plum-lavender rim so it never smudges on dark floor)
+  // Colour-matched 3-segment plump glossy 3D vinyl Ant matching 01_ant_colony_target.jpg
+  const antSpec =
+    carryColor === 'dark' ? '#efeaff' : carryColor === 'white' ? '#ffffff' : pal.specular;
+  const antHi =
+    carryColor === 'dark' ? '#958ad4' : carryColor === 'white' ? '#f8fafc' : pal.highlight;
+  const antFill =
+    carryColor === 'dark' ? '#4b4570' : carryColor === 'white' ? '#e2e8f0' : pal.fill;
+  const antShade =
+    carryColor === 'dark' ? '#231e3d' : carryColor === 'white' ? '#64748b' : pal.shade;
+  const antLegFill =
+    carryColor === 'dark' ? '#8b82c4' : carryColor === 'white' ? '#cbd5e1' : pal.fill;
+
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillStyle = 'rgba(6, 4, 18, 0.44)';
   ctx.beginPath();
-  ctx.ellipse(x + 1.5, y + 3.5, scale * 0.78, scale * 0.44, angle, 0, Math.PI * 2);
+  ctx.ellipse(x + 1.2, y + 3.5, scale * 0.8, scale * 0.48, angle, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -490,72 +526,151 @@ export function drawVinylCollector(
   ctx.translate(x, y);
   ctx.rotate(angle);
 
-  ctx.strokeStyle = '#1e1633';
-  ctx.lineWidth = 1.8;
+  // 6 curved, jointed colour-matched vinyl legs (contour shadow + glossy fill)
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   const legPairs = [
-    { x: -scale * 0.16, phase: 0 },
-    { x: scale * 0.08, phase: Math.PI },
-    { x: scale * 0.3, phase: 0 },
+    { x: -scale * 0.18, kneeX: -scale * 0.28, tipX: -scale * 0.46, reach: 0.72, phase: 0 },
+    { x: -scale * 0.01, kneeX: -scale * 0.04, tipX: -scale * 0.08, reach: 0.76, phase: Math.PI },
+    { x: scale * 0.2, kneeX: scale * 0.3, tipX: scale * 0.44, reach: 0.7, phase: 0 },
   ];
   for (const leg of legPairs) {
-    const swingL = Math.sin(walkCycle + leg.phase) * scale * 0.24;
-    const swingR = Math.sin(walkCycle + leg.phase + Math.PI) * scale * 0.24;
+    const swingL = Math.sin(walkCycle + leg.phase) * scale * 0.18;
+    const swingR = Math.sin(walkCycle + leg.phase + Math.PI) * scale * 0.18;
 
+    for (const [passW, strokeCol] of [
+      [Math.max(2.1, scale * 0.2), 'rgba(14, 10, 28, 0.8)'],
+      [Math.max(1.25, scale * 0.125), antLegFill],
+    ] as const) {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = passW;
+
+      ctx.beginPath();
+      ctx.moveTo(leg.x, -scale * 0.14);
+      ctx.quadraticCurveTo(
+        leg.kneeX + swingL * 0.5,
+        -scale * (leg.reach * 0.72),
+        leg.tipX + swingL,
+        -scale * leg.reach,
+      );
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(leg.x, scale * 0.14);
+      ctx.quadraticCurveTo(
+        leg.kneeX + swingR * 0.5,
+        scale * (leg.reach * 0.72),
+        leg.tipX + swingR,
+        scale * leg.reach,
+      );
+      ctx.stroke();
+    }
+  }
+
+  // Curved colour-matched clubbed antennae
+  const antWiggle = Math.sin(walkCycle * 0.7) * scale * 0.06;
+  const antPts: [number, number][] = [
+    [-1, -scale * 0.34 + antWiggle],
+    [1, scale * 0.34 - antWiggle],
+  ];
+  for (const [side, tipY] of antPts) {
+    const sy = side * scale * 0.14;
+    const cy = side * scale * 0.28 + antWiggle * side * 0.4;
+    ctx.strokeStyle = 'rgba(14, 10, 28, 0.8)';
+    ctx.lineWidth = Math.max(1.9, scale * 0.17);
     ctx.beginPath();
-    ctx.moveTo(leg.x, -scale * 0.14);
-    ctx.lineTo(leg.x - scale * 0.08 + swingL * 0.5, -scale * 0.5);
-    ctx.lineTo(leg.x - scale * 0.18 + swingL, -scale * 0.72);
+    ctx.moveTo(scale * 0.5, sy);
+    ctx.quadraticCurveTo(scale * 0.72, cy, scale * 0.86, tipY);
     ctx.stroke();
 
+    ctx.strokeStyle = antLegFill;
+    ctx.lineWidth = Math.max(1.1, scale * 0.1);
+    ctx.stroke();
+
+    ctx.fillStyle = antHi;
+    ctx.strokeStyle = '#151029';
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.moveTo(leg.x, scale * 0.14);
-    ctx.lineTo(leg.x - scale * 0.08 + swingR * 0.5, scale * 0.5);
-    ctx.lineTo(leg.x - scale * 0.18 + swingR, scale * 0.72);
+    ctx.arc(scale * 0.86, tipY, scale * 0.085, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
 
-  // Antennae
-  ctx.strokeStyle = '#3c315e';
-  ctx.lineWidth = 1.4;
-  const antWiggle = Math.sin(walkCycle * 0.7) * scale * 0.06;
-  ctx.beginPath();
-  ctx.moveTo(scale * 0.55, -scale * 0.12);
-  ctx.lineTo(scale * 0.88, -scale * 0.34 + antWiggle);
-  ctx.moveTo(scale * 0.55, scale * 0.12);
-  ctx.lineTo(scale * 0.88, scale * 0.34 - antWiggle);
+  // 1. Plump 3D glossy Abdomen / Gaster
+  draw3DSphere(ctx, -scale * 0.5, 0, scale * 0.4, scale * 0.35, antSpec, antFill, antShade);
+  ctx.strokeStyle = '#151029';
+  ctx.lineWidth = 1.1;
   ctx.stroke();
-
-  // Warm vinyl-shaded body segments with subtle cream catch-light
-  draw3DSphere(ctx, -scale * 0.48, 0, scale * 0.38, scale * 0.3, '#c4b5fd', '#6d5e99', '#312752');
-  draw3DSphere(ctx, 0, 0, scale * 0.22, scale * 0.18, '#c4b5fd', '#6d5e99', '#312752');
-  draw3DSphere(ctx, scale * 0.38, 0, scale * 0.27, scale * 0.25, '#ddd6fe', '#7b6ba8', '#312752');
-
-  // Big white expressive eyes with dark pupils
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
   ctx.beginPath();
-  ctx.arc(scale * 0.48, -scale * 0.12, scale * 0.1, 0, Math.PI * 2);
-  ctx.arc(scale * 0.48, scale * 0.12, scale * 0.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#111827';
-  ctx.beginPath();
-  ctx.arc(scale * 0.51, -scale * 0.12, scale * 0.048, 0, Math.PI * 2);
-  ctx.arc(scale * 0.51, scale * 0.12, scale * 0.048, 0, Math.PI * 2);
+  ctx.ellipse(-scale * 0.6, -scale * 0.14, scale * 0.12, scale * 0.065, -0.35, 0, Math.PI * 2);
   ctx.fill();
 
-  // Carried 2.5D coloured block on back
-  if (carrying) {
-    ctx.fillStyle = pal.extrudeWall;
+  // 2. Distinct glossy Thorax bead
+  draw3DSphere(ctx, -scale * 0.02, 0, scale * 0.24, scale * 0.22, antSpec, antFill, antShade);
+  ctx.strokeStyle = '#151029';
+  ctx.lineWidth = 1.05;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.54)';
+  ctx.beginPath();
+  ctx.ellipse(-scale * 0.08, -scale * 0.09, scale * 0.075, scale * 0.04, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3. Sculpted glossy Head sphere
+  draw3DSphere(ctx, scale * 0.39, 0, scale * 0.3, scale * 0.29, antSpec, antFill, antShade);
+  ctx.strokeStyle = '#151029';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.beginPath();
+  ctx.ellipse(scale * 0.33, -scale * 0.12, scale * 0.09, scale * 0.05, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Big side-mounted expressive 3D eyes
+  for (const ey of [-scale * 0.19, scale * 0.19]) {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#151029';
+    ctx.lineWidth = 0.95;
     ctx.beginPath();
-    ctx.roundRect(-scale * 0.34, -scale * 0.26, scale * 0.52, scale * 0.54, 3);
-    ctx.fill();
-    ctx.fillStyle = pal.fill;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-scale * 0.34, -scale * 0.3, scale * 0.48, scale * 0.48, 3);
+    ctx.ellipse(scale * 0.45, ey, scale * 0.115, scale * 0.095, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.arc(scale * 0.49, ey, scale * 0.052, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(scale * 0.51, ey - scale * 0.02, scale * 0.02, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Carried 2.5D coloured block balanced neatly on middle bead
+  if (carrying) {
+    const cs = scale * 0.44;
+    const cx0 = -scale * 0.12 - cs * 0.5;
+    const cy0 = -cs * 0.5;
+    ctx.fillStyle = pal.extrudeWall;
+    ctx.beginPath();
+    ctx.roundRect(cx0, cy0 + 1.8, cs, cs, 2.5);
+    ctx.fill();
+
+    ctx.fillStyle = antFill;
+    ctx.strokeStyle = '#151029';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.roundRect(cx0, cy0, cs, cs, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = antSpec;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.roundRect(cx0 + 1.5, cy0 + 1.2, cs * 0.46, cs * 0.22, 1.5);
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }

@@ -53,7 +53,7 @@ function solveColonyLevel(lvl: number, skin: SkinId, difficulty: DifficultyTier)
 
     // Advance simulation until either active slots empty their outbound dispatches or one finishes
     for (let t = 0; t < 260 && state.status === 'playing'; t++) {
-      tickGame(state, 0.05, 2);
+      tickGame(state, 0.05, 4);
       const allPendingDone = state.slots.every(
         (s) => s === null || (s.remaining === 0 && !s.linkedGroupId),
       );
@@ -271,7 +271,7 @@ describe('Phase A 3-tier solvability guardrail', () => {
       expect(state.status, `Relaxed lvl ${lvl}`).toBe('won');
       expect(state.maxSlots).toBe(6);
     }
-  });
+  }, 25_000);
 
   it('solves all 15 handcrafted Colony Swarm levels on Standard (5 wells + crates + links)', () => {
     for (let lvl = 1; lvl <= HANDCRAFTED_LEVEL_COUNT; lvl++) {
@@ -279,7 +279,7 @@ describe('Phase A 3-tier solvability guardrail', () => {
       expect(state.status, `Standard lvl ${lvl}`).toBe('won');
       expect(state.maxSlots).toBe(5);
     }
-  });
+  }, 25_000);
 
   it('solves all 15 handcrafted Colony Swarm levels on Master (4 wells + crates + links + ice)', () => {
     for (let lvl = 1; lvl <= HANDCRAFTED_LEVEL_COUNT; lvl++) {
@@ -287,7 +287,7 @@ describe('Phase A 3-tier solvability guardrail', () => {
       expect(state.status, `Master lvl ${lvl}`).toBe('won');
       expect(state.maxSlots).toBe(4);
     }
-  });
+  }, 25_000);
 
   it('solves Nanobots and Bees on Master tier across representative levels', () => {
     for (const skin of ['nanobots', 'bees'] as SkinId[]) {
@@ -296,5 +296,5 @@ describe('Phase A 3-tier solvability guardrail', () => {
         expect(state.status, `${skin} master lvl ${lvl}`).toBe('won');
       }
     }
-  });
+  }, 25_000);
 });

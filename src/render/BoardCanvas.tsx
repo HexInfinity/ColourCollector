@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { getExposedSet } from '../game/exposure';
 import { samplePath } from '../game/pathfinding';
 import type { ColorId, CrateBlocker, GameState } from '../game/types';
+import { computeBoardLayout } from './boardLayout';
 import { JuiceController } from './juice';
 import { TOY_PALETTE } from './palette';
 import {
@@ -18,15 +19,19 @@ import {
 interface BoardCanvasProps {
   gameState: GameState;
   juice: JuiceController;
+  nowOverride?: number;
   onSelectColorFromBoard?: (color: ColorId) => void;
 }
 
 export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   gameState,
   juice,
+  nowOverride,
   onSelectColorFromBoard,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const nowOverrideRef = useRef<number | undefined>(nowOverride);
+  nowOverrideRef.current = nowOverride;
   const layoutRef = useRef<{
     boardX: number;
     boardY: number;
@@ -38,7 +43,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   useEffect(() => {
     let rafId = 0;
 
-    const render = (now: number) => {
+    const render = (rafNow: number) => {
+      const now = nowOverrideRef.current ?? rafNow;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -62,28 +68,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       ctx.translate(juice.shakeOffsetX, juice.shakeOffsetY);
 
       const skin = gameState.skin;
-      const nestAreaH = 34;
-      const pad = 8;
-      const availW = cssW - pad * 2 - 18;
-      const availH = cssH - pad * 2 - nestAreaH - 12;
-      const cellSize = Math.max(
-        6,
-        Math.floor(
-          Math.min(
-            availW / Math.max(1, gameState.cols),
-            availH / Math.max(1, gameState.rows),
-          ),
-        ),
-      );
-      const gridW = cellSize * gameState.cols;
-      const gridH = cellSize * gameState.rows;
-      const boardX = Math.floor((cssW - gridW) / 2);
-      const boardY = Math.floor((cssH - nestAreaH - gridH) / 2);
+      const {
+        cellSize,
+        gridW,
+        gridH,
+        boardX,
+        boardY,
+        nestX,
+        nestY,
+      } = computeBoardLayout(cssW, cssH, gameState.rows, gameState.cols, skin);
 
       layoutRef.current = { boardX, boardY, cellSize, width: cssW, height: cssH };
-
-      const nestX = boardX + gridW / 2;
-      const nestY = boardY + gridH + 22;
 
       // Blit cached molded diorama bezel + grid bed + hole stamp (60fps static cache)
       const boardStamp = getDioramaBoardStamp(
@@ -198,7 +193,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             );
             ctx.drawImage(stamp, x, y, cellSize, cellSize + extrudeDepth + 2);
 
-            if (highlight && skin !== 'bees') {
+            if (highlight && skin !== 'bees' && (skin !== 'ants' || gameState.activeMode === 'clearColor')) {
               ctx.strokeStyle =
                 skin === 'nanobots' ? 'rgba(125, 211, 252, 0.92)' : 'rgba(255, 248, 225, 0.88)';
               ctx.lineWidth = 1.3;
@@ -263,8 +258,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         ctx.restore();
       }
 
-      // Draw high-contrast 3D vinyl collectors or darts
-      for (const ant of gameState.ants) {
+      // Draw high-contrast 3D collectors or darts (ants use WebGL AntSwarm3DOverlay)
+      if (skin !== 'ants') {
+        for (const ant of gameState.ants) {
         let gx: number;
         let gy: number;
         let angle: number;
@@ -294,7 +290,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         const scale = Math.max(11, cellSize * 1.25);
         const pal = TOY_PALETTE[ant.color];
         const carrying = ant.phase === 'returning';
-        const walkCycle = isWalking ? now * 0.028 : 0;
+        const walkCycle = isWalking ? now * 0.013 : 0;
         const bobY = isWalking ? -Math.abs(Math.sin(walkCycle)) * 1.5 : 0;
 
         if (skin === 'balloons') {
@@ -312,18 +308,19 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           ctx.restore();
           draw3DDart(ctx, ax, ay, angle, pal.fill, pal.shade, Math.max(10, cellSize * 0.95));
         } else {
-          drawVinylCollector(
-            ctx,
-            skin,
-            ax,
-            ay + bobY,
-            angle,
-            ant.color,
-            carrying,
-            scale,
-            walkCycle,
-            now,
-          );
+            drawVinylCollector(
+              ctx,
+              skin,
+              ax,
+              ay + bobY,
+              angle,
+              ant.color,
+              carrying,
+              scale,
+              walkCycle,
+              now,
+            );
+          }
         }
       }
 

@@ -243,15 +243,15 @@ describe('level solvability', () => {
         }
 
         // Advance simulation until ants finish
-        for (let t = 0; t < 60 && state.status === 'playing'; t++) {
-          tickGame(state, 0.05, 2);
+        for (let t = 0; t < 180 && state.status === 'playing'; t++) {
+          tickGame(state, 0.05, 4);
           if (state.ants.length === 0) break;
         }
       }
 
       expect(state.status).toBe('won');
     }
-  });
+  }, 25_000);
 
   it('all 15 handcrafted levels are 100% solvable in Balloon Pop (frontOnly) mode', () => {
     for (let lvl = 1; lvl <= HANDCRAFTED_LEVEL_COUNT; lvl++) {

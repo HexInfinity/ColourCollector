@@ -41,6 +41,7 @@ import type {
 import { BoardCanvas } from './render/BoardCanvas';
 import { sfx } from './render/audio';
 import { JuiceController } from './render/juice';
+import { AntSwarm3DOverlay } from './render/three/AntSwarm3DOverlay';
 
 const VALID_QUERY_SKINS: SkinId[] = [
   'ants',
@@ -54,10 +55,72 @@ const VALID_QUERY_SKINS: SkinId[] = [
 ];
 const VALID_QUERY_DIFFS: DifficultyTier[] = ['relaxed', 'standard', 'master'];
 
+const SHOWCASE_COLORS: ColorId[] = [
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'cyan',
+  'blue',
+  'purple',
+  'pink',
+  'brown',
+  'peach',
+  'dark',
+  'white',
+];
+
+function buildAntColorShowcaseState(): GameState {
+  const rows = 8;
+  const cols = SHOWCASE_COLORS.length;
+  const grid = Array.from({ length: rows }, () => [...SHOWCASE_COLORS]);
+  const iceGrid = grid.map((r) => r.map(() => false));
+  return {
+    levelNumber: 1,
+    levelName: '12-Colour Swarm',
+    skin: 'ants',
+    difficulty: 'standard',
+    exposureMode: 'perimeter',
+    grid,
+    iceGrid,
+    crates: [],
+    rows,
+    cols,
+    totalPixels: rows * cols,
+    clearedPixels: 0,
+    columns: [
+      [{ id: 'q_red', color: 'red', count: 8 }],
+      [{ id: 'q_green', color: 'green', count: 8 }],
+      [{ id: 'q_cyan', color: 'cyan', count: 8 }],
+      [{ id: 'q_dark', color: 'dark', count: 8 }],
+    ],
+    slots: SHOWCASE_COLORS.map((color, i) => ({
+      id: `sc_${i}_${color}`,
+      color,
+      remaining: rows,
+      maxCount: rows,
+    })),
+    maxSlots: cols,
+    extraSlotUsed: true,
+    activeMode: 'normal',
+    ants: [],
+    particles: [],
+    poppingCells: [],
+    reservedKeys: new Set<string>(),
+    status: 'playing',
+    dispatchCooldowns: SHOWCASE_COLORS.map(
+      (_, i) => (i % 6) * 0.08 + (i >= 6 ? 0.14 : 0),
+    ),
+    antSpawnSeq: 0,
+  };
+}
+
 function readInitialDeepLink(): {
   level?: number;
   skin?: SkinId;
   difficulty?: DifficultyTier;
+  antShowcase?: boolean;
+  stepMode?: boolean;
 } {
   if (typeof window === 'undefined') return {};
   const params = new URLSearchParams(window.location.search);
@@ -68,7 +131,9 @@ function readInitialDeepLink(): {
   const rawDiff = params.get('difficulty') as DifficultyTier | null;
   const difficulty =
     rawDiff && VALID_QUERY_DIFFS.includes(rawDiff) ? rawDiff : undefined;
-  return { level, skin, difficulty };
+  const antShowcase = params.get('antShowcase') === '1';
+  const stepMode = params.get('stepMode') === '1';
+  return { level, skin, difficulty, antShowcase, stepMode };
 }
 
 export const App: React.FC = () => {
@@ -77,15 +142,16 @@ export const App: React.FC = () => {
   const [profile, setProfile] = useState<PlayerProfile>(() => {
     const loaded = loadProfile();
     sfx.muted = loaded.muted;
-    if (!deepLink.level) return loaded;
+    if (!deepLink.level && !deepLink.antShowcase) return loaded;
 
-    const targetSkin = deepLink.skin ?? loaded.skin;
+    const targetSkin: SkinId = deepLink.antShowcase ? 'ants' : (deepLink.skin ?? loaded.skin);
+    const targetLevel = deepLink.level ?? 1;
     const targetDiff = deepLink.difficulty ?? loaded.difficulty;
     const prevMode = loaded.modeProgress[targetSkin];
     return {
       ...loaded,
-      currentLevel: deepLink.level,
-      highestUnlockedLevel: Math.max(prevMode.highestUnlockedLevel, deepLink.level),
+      currentLevel: targetLevel,
+      highestUnlockedLevel: Math.max(prevMode.highestUnlockedLevel, targetLevel),
       skin: targetSkin,
       activeEngine: engineFromSkin(targetSkin),
       swarmTheme:
@@ -100,8 +166,8 @@ export const App: React.FC = () => {
       modeProgress: {
         ...loaded.modeProgress,
         [targetSkin]: {
-          currentLevel: deepLink.level,
-          highestUnlockedLevel: Math.max(prevMode.highestUnlockedLevel, deepLink.level),
+          currentLevel: targetLevel,
+          highestUnlockedLevel: Math.max(prevMode.highestUnlockedLevel, targetLevel),
         },
       },
     };
@@ -111,20 +177,23 @@ export const App: React.FC = () => {
   const prevBlockedRef = useRef<string>('');
 
   const stateRef = useRef<GameState>(
-    createGameState(
-      getLevel(
-        profile.modeProgress[profile.skin].currentLevel,
-        getExposureModeForSkin(profile.skin),
-        profile.skin,
-        profile.difficulty,
-      ),
-      profile.skin,
-      profile.difficulty,
-    ),
+    deepLink.antShowcase
+      ? buildAntColorShowcaseState()
+      : createGameState(
+          getLevel(
+            profile.modeProgress[profile.skin].currentLevel,
+            getExposureModeForSkin(profile.skin),
+            profile.skin,
+            profile.difficulty,
+          ),
+          profile.skin,
+          profile.difficulty,
+        ),
   );
+  const [simNow, setSimNow] = useState(1000);
   const [, setVersion] = useState(0);
   const [screen, setScreen] = useState<'home' | 'game'>(() =>
-    deepLink.level ? 'game' : 'home',
+    deepLink.level || deepLink.antShowcase ? 'game' : 'home',
   );
   const [lastReward, setLastReward] = useState<number | null>(null);
   const [showLevels, setShowLevels] = useState(false);
@@ -193,7 +262,7 @@ export const App: React.FC = () => {
       const dt = (now - lastTime) / 1000;
       lastTime = now;
 
-      if (screen === 'game' && isPixelCollectorMode) {
+      if (screen === 'game' && isPixelCollectorMode && !deepLink.stepMode) {
         const state = stateRef.current;
         const frozen = juiceRef.current.update(dt);
 
@@ -284,7 +353,18 @@ export const App: React.FC = () => {
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [forceRender, isPixelCollectorMode, profile.speed2x, screen, updateProfile]);
+  }, [deepLink.stepMode, forceRender, isPixelCollectorMode, profile.speed2x, screen, updateProfile]);
+
+  const handleStepSim = useCallback(() => {
+    const state = stateRef.current;
+    juiceRef.current.update(1 / 24);
+    const events = tickGame(state, 1 / 24, 1);
+    if (events.slotCleared) {
+      juiceRef.current.addTrauma(0.22);
+    }
+    setSimNow((n) => n + 1000 / 24);
+    forceRender();
+  }, [forceRender]);
 
   const consumeAssistCost = useCallback(
     (type: AssistType): boolean => {
@@ -726,11 +806,21 @@ export const App: React.FC = () => {
           }}
         >
           <main className="board-stage">
-            <BoardCanvas
-              gameState={state}
-              juice={juiceRef.current}
-              onSelectColorFromBoard={handleSelectColor}
-            />
+            <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <BoardCanvas
+                gameState={state}
+                juice={juiceRef.current}
+                nowOverride={deepLink.stepMode ? simNow : undefined}
+                onSelectColorFromBoard={handleSelectColor}
+              />
+              {state.skin === 'ants' && (
+                <AntSwarm3DOverlay
+                  gameState={state}
+                  juice={juiceRef.current}
+                  nowOverride={deepLink.stepMode ? simNow : undefined}
+                />
+              )}
+            </div>
           </main>
 
           <section className="controls-stage">
@@ -746,6 +836,25 @@ export const App: React.FC = () => {
               onSelectColorFromQueue={handleSelectColor}
             />
           </section>
+          {deepLink.stepMode && (
+            <button
+              type="button"
+              aria-label="Advance sim frame"
+              onClick={handleStepSim}
+              style={{
+                position: 'fixed',
+                right: 0,
+                bottom: 0,
+                width: '10px',
+                height: '10px',
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                opacity: 0,
+                zIndex: 9999,
+              }}
+            />
+          )}
         </GameShell>
       </div>
     </div>

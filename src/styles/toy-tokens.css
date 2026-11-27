@@ -2,13 +2,13 @@
   --font-display: 'Fredoka', 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
 
   /* Core diorama & toy surface tokens */
-  --toy-bg-top: #5e6299;
-  --toy-bg-mid: #4a4e82;
-  --toy-bg-deep: #373a68;
+  --toy-bg-top: #232046;
+  --toy-bg-mid: #191636;
+  --toy-bg-deep: #120f28;
   --toy-frame-border: rgba(255, 255, 255, 0.24);
 
   /* Recessed dock well tokens (replacing stark white boxes) */
-  --toy-well-bg: #211e3b;
+  --toy-well-bg: #17132c;
   --toy-well-border: rgba(255, 255, 255, 0.12);
   --toy-well-shadow: inset 0 5px 8px rgba(0, 0, 0, 0.62), 0 2px 0 rgba(255, 255, 255, 0.16);
   --toy-well-danger: #ef4444;

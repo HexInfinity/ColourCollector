@@ -157,12 +157,12 @@ export interface DioramaTheme {
 
 export const DIORAMA_THEMES: Record<SkinId, DioramaTheme> = {
   ants: {
-    frameOuter: '#8d90be',
-    frameHighlight: '#b8bbe3',
-    frameStroke: '#525582',
-    frameBevel: '#5c5f8f',
-    bedBg: '#2e3054',
-    bedGridLine: 'rgba(255, 255, 255, 0.045)',
+    frameOuter: '#65689e',
+    frameHighlight: '#9ca0d6',
+    frameStroke: '#32355c',
+    frameBevel: '#454878',
+    bedBg: '#191b34',
+    bedGridLine: 'rgba(255, 255, 255, 0.022)',
     holeOuter: '#27294a',
     holeInner: '#0d0e1f',
     holeRim: 'rgba(255, 255, 255, 0.2)',

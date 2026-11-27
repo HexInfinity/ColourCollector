@@ -29,7 +29,7 @@ export const DockTray: React.FC<DockTrayProps> = ({
   return (
     <div
       className={`dock-tray ${nearDanger ? 'near-danger' : ''}`}
-      style={{ gridTemplateColumns: `repeat(${slots.length}, 1fr)` }}
+      style={{ gridTemplateColumns: `repeat(${Math.min(6, slots.length)}, 1fr)` }}
     >
       {slots.map((slot, idx) => {
         const nextSlot = idx < slots.length - 1 ? slots[idx + 1] : null;
@@ -64,7 +64,10 @@ export const DockTray: React.FC<DockTrayProps> = ({
                 isBlocked ? 'is-blocked' : ''
               } ${clearColorMode ? 'clear-target' : ''}`}
               style={{
+                borderColor: slot.color === 'dark' ? pal.highlight : pal.fill,
                 borderBottomColor: pal.extrudeWall,
+                boxShadow:
+                  'inset 0 4px 8px rgba(0, 0, 0, 0.68), 0 2px 6px rgba(0, 0, 0, 0.35)',
               }}
               onClick={() => {
                 if (clearColorMode && onSelectColorFromSlot) {
