@@ -156,4 +156,64 @@ describe('colourCargoEngine (Colour Cargo 3D)', () => {
     }
     expect(st.beltFragments.length).toBe(FRAGS_PER_BLOCK);
   });
+
+  it('never splits a 20-bead block across two competing trucks or allows pouring mid-load', () => {
+    const st = createColourCargoLevel(1, 'master');
+    // Force Truck 0 and Truck 1 to both have exposed green and room in bay[1],
+    // while Truck 2 has green at its exposed bay[0] to pour onto the belt.
+    st.trucks[0].bays = [
+      { color: 'green', packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+    ];
+    st.trucks[1].bays = [
+      { color: 'green', packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+    ];
+    st.trucks[2].bays = [
+      { color: 'green', packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+    ];
+    st.trucks[3].bays = [
+      { color: 'red', packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+      { color: null, packed: false, incomingCount: 0, packedCount: 0, incomingColor: null },
+    ];
+
+    expect(pourExposedCargoBlock(st, 2)).toBe(true);
+
+    let testedMidLoadGuard = false;
+    for (let i = 0; i < 400; i++) {
+      tickColourCargo(st, 0.05, 2);
+      const loadingTruckIdx = st.trucks.findIndex((t) =>
+        t.bays.some((b) => b.incomingCount > 0 || b.packedCount > 0),
+      );
+      if (loadingTruckIdx >= 0 && !testedMidLoadGuard) {
+        expect(pourExposedCargoBlock(st, loadingTruckIdx)).toBe(false);
+        testedMidLoadGuard = true;
+      }
+      if (st.beltFragments.length === 0 && st.pourStreams.length === 0) break;
+    }
+
+    expect(testedMidLoadGuard).toBe(true);
+    expect(st.beltFragments.length).toBe(0);
+    expect(st.pourStreams.length).toBe(0);
+    const totalGreenBays = st.trucks.reduce(
+      (acc, tr) => acc + tr.bays.filter((b) => b.color === 'green').length,
+      0,
+    );
+    expect(totalGreenBays).toBe(3);
+    for (const tr of st.trucks) {
+      for (const b of tr.bays) {
+        expect(b.incomingCount).toBe(0);
+        expect(b.packedCount).toBe(0);
+      }
+    }
+  });
 });

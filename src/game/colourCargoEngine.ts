@@ -10,6 +10,7 @@ export interface CargoBay {
   packed: boolean;
   incomingCount: number;
   packedCount: number;
+  incomingColor?: ColorId | null;
 }
 
 export interface CargoTruck {
@@ -303,6 +304,7 @@ export function createColourCargoLevel(
         packed: false,
         incomingCount: 0,
         packedCount: 0,
+        incomingColor: null,
       })),
     };
   });
@@ -351,7 +353,35 @@ export function syncTruckPackedFlags(state: ColourCargoState): void {
   state.clearedBlocks = sortedSlices;
 }
 
-export function findAcceptingCargoBay(truck: CargoTruck, color: ColorId): number {
+export function countUnclaimedBeltBeads(state: ColourCargoState, color: ColorId): number {
+  let available = 0;
+  for (const p of state.pourStreams) {
+    if (p.color === color) available++;
+  }
+  for (const f of state.beltFragments) {
+    if (f.state === 'belt' && f.color === color) available++;
+  }
+  let reserved = 0;
+  for (const tr of state.trucks) {
+    for (const b of tr.bays) {
+      if (
+        b.color === null &&
+        b.incomingCount > 0 &&
+        b.incomingCount < FRAGS_PER_BLOCK &&
+        b.incomingColor === color
+      ) {
+        reserved += FRAGS_PER_BLOCK - b.incomingCount;
+      }
+    }
+  }
+  return available - reserved;
+}
+
+export function findAcceptingCargoBay(
+  truck: CargoTruck,
+  color: ColorId,
+  state?: ColourCargoState,
+): number {
   const ex = getExposedCargoBayIndex(truck);
   const nextOpen = ex + 1;
   if (nextOpen >= BAYS_PER_TRUCK) return -1;
@@ -362,6 +392,12 @@ export function findAcceptingCargoBay(truck: CargoTruck, color: ColorId): number
   }
   const b = truck.bays[nextOpen];
   if (b.color === null && b.incomingCount < FRAGS_PER_BLOCK) {
+    if (b.incomingCount > 0) {
+      return b.incomingColor === color ? nextOpen : -1;
+    }
+    if (state && countUnclaimedBeltBeads(state, color) < FRAGS_PER_BLOCK) {
+      return -1;
+    }
     return nextOpen;
   }
   return -1;
@@ -382,6 +418,7 @@ export function pourExposedCargoBlock(state: ColourCargoState, truckIdx: number)
   if (state.status !== 'playing') return false;
   const truck = state.trucks[truckIdx];
   if (!truck || isCargoTruckSorted(truck)) return false;
+  if (truck.bays.some((b) => b.incomingCount > 0 || b.packedCount > 0)) return false;
 
   const ex = getExposedCargoBayIndex(truck);
   if (ex < 0) return false;
@@ -507,7 +544,7 @@ export function tickColourCargo(
         if (tr.id === f.srcId && f.beltAge < 0.7) continue;
         const dist = Math.abs(((f.u - tr.beltU + 1.5) % 1) - 0.5);
         if (dist < 0.028) {
-          const bayIdx = findAcceptingCargoBay(tr, f.color);
+          const bayIdx = findAcceptingCargoBay(tr, f.color, state);
           if (bayIdx >= 0) {
             const pos = sampleCargoBeltPoint(f.u, f.lane, state.loopShape);
             f.state = 'loading';
@@ -517,6 +554,7 @@ export function tickColourCargo(
             f.startY = pos.y;
             f.startZ = pos.z;
             f.age = 0;
+            tr.bays[bayIdx].incomingColor = f.color;
             tr.bays[bayIdx].incomingCount += 1;
             break;
           }
@@ -533,6 +571,7 @@ export function tickColourCargo(
             bay.color = f.color;
             bay.packedCount = 0;
             bay.incomingCount = 0;
+            bay.incomingColor = null;
             syncTruckPackedFlags(state);
             merged += 1;
           }
@@ -552,7 +591,7 @@ export function tickColourCargo(
   const anyMoving =
     state.pourStreams.length > 0 || state.beltFragments.some((f) => f.state === 'loading');
   const anyMergeable = state.beltFragments.some((f) =>
-    state.trucks.some((tr) => findAcceptingCargoBay(tr, f.color) >= 0),
+    state.trucks.some((tr) => findAcceptingCargoBay(tr, f.color, state) >= 0),
   );
   const roomLeft = state.maxBeltFragments - load;
   const anyPourable =
@@ -583,26 +622,30 @@ export function applyCargoExtraBelt(state: ColourCargoState): boolean {
 export function applyCargoMagnetPull(state: ColourCargoState): boolean {
   if (state.status !== 'playing') return false;
   for (const tr of state.trucks) {
+    if (tr.bays.some((b) => b.incomingCount > 0 || b.packedCount > 0)) continue;
     const ex = getExposedCargoBayIndex(tr);
     const neededColor = ex === -1 ? tr.target : tr.bays[ex].color!;
     if (ex >= BAYS_PER_TRUCK - 1) continue;
-    const matchIdx = state.beltFragments.findIndex((f) => f.state === 'belt' && f.color === neededColor);
-    if (matchIdx >= 0) {
-      // Pull up to FRAGS_PER_BLOCK matching beads directly into the truck
-      let pulled = 0;
-      for (let i = state.beltFragments.length - 1; i >= 0 && pulled < FRAGS_PER_BLOCK; i--) {
-        if (state.beltFragments[i].state === 'belt' && state.beltFragments[i].color === neededColor) {
-          state.beltFragments.splice(i, 1);
-          pulled++;
-        }
+    if (countUnclaimedBeltBeads(state, neededColor) < FRAGS_PER_BLOCK) continue;
+    const onBeltCount = state.beltFragments.filter(
+      (f) => f.state === 'belt' && f.color === neededColor,
+    ).length;
+    if (onBeltCount < FRAGS_PER_BLOCK) continue;
+
+    let pulled = 0;
+    for (let i = state.beltFragments.length - 1; i >= 0 && pulled < FRAGS_PER_BLOCK; i--) {
+      if (state.beltFragments[i].state === 'belt' && state.beltFragments[i].color === neededColor) {
+        state.beltFragments.splice(i, 1);
+        pulled++;
       }
-      if (pulled > 0) {
-        tr.bays[ex + 1].color = neededColor;
-        tr.bays[ex + 1].packedCount = 0;
-        tr.bays[ex + 1].incomingCount = 0;
-        syncTruckPackedFlags(state);
-        return true;
-      }
+    }
+    if (pulled === FRAGS_PER_BLOCK) {
+      tr.bays[ex + 1].color = neededColor;
+      tr.bays[ex + 1].packedCount = 0;
+      tr.bays[ex + 1].incomingCount = 0;
+      tr.bays[ex + 1].incomingColor = null;
+      syncTruckPackedFlags(state);
+      return true;
     }
   }
   return false;
@@ -612,7 +655,7 @@ export function applyCargoClearColor(state: ColourCargoState, color: ColorId): b
   if (state.status !== 'playing') return false;
   let changed = false;
   for (let i = state.beltFragments.length - 1; i >= 0; i--) {
-    if (state.beltFragments[i].color === color) {
+    if (state.beltFragments[i].state === 'belt' && state.beltFragments[i].color === color) {
       state.beltFragments.splice(i, 1);
       changed = true;
     }
@@ -628,6 +671,7 @@ export function applyCargoShuffle(state: ColourCargoState): boolean {
   const slots: Array<{ truckIdx: number; bayIdx: number }> = [];
   state.trucks.forEach((tr, ti) => {
     if (isCargoTruckSorted(tr)) return;
+    if (tr.bays.some((b) => b.incomingCount > 0 || b.packedCount > 0)) return;
     tr.bays.forEach((b, bi) => {
       if (b.color !== null) {
         loose.push(b.color);
