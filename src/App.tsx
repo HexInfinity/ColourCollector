@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Crosshair, PlusSquare, Shuffle, Sparkles } from 'lucide-react';
 import { ColourCargoGame } from './components/ColourCargoGame';
+import { BackupPrivacyModal } from './components/BackupPrivacyModal';
 import { HomeScreen } from './components/HomeScreen';
 import { LiquidSortGame } from './components/LiquidSortGame';
 import { LoopShooterGame } from './components/LoopShooterGame';
@@ -23,6 +24,7 @@ import {
   ASSIST_INFO,
   calculateLevelReward,
   engineFromSkin,
+  hydrateFromNativePreferences,
   loadProfile,
   saveProfile,
   skinFromEngine,
@@ -138,6 +140,15 @@ function readInitialDeepLink(): {
 
 export const App: React.FC = () => {
   const [deepLink] = useState(readInitialDeepLink);
+  const [showBackupModal, setShowBackupModal] = useState(false);
+
+  useEffect(() => {
+    void hydrateFromNativePreferences().then((restored) => {
+      if (restored) {
+        setProfile(restored);
+      }
+    });
+  }, []);
 
   const [profile, setProfile] = useState<PlayerProfile>(() => {
     const loaded = loadProfile();
@@ -605,7 +616,14 @@ export const App: React.FC = () => {
               setScreen('game');
             }}
             onToggleMute={handleToggleMute}
+            onOpenBackup={() => setShowBackupModal(true)}
           />
+          {showBackupModal && (
+            <BackupPrivacyModal
+              onProfileRestored={(restored) => setProfile(restored)}
+              onClose={() => setShowBackupModal(false)}
+            />
+          )}
         </div>
       </div>
     );

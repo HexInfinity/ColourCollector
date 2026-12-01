@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coins, Play, Volume2, VolumeX } from 'lucide-react';
+import { Coins, Play, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { DIFFICULTY_META, skinFromEngine } from '../game/storage';
 import type {
   DifficultyTier,
@@ -24,6 +24,7 @@ interface HomeScreenProps {
   onSelectDifficulty: (tier: DifficultyTier) => void;
   onPlay: () => void;
   onToggleMute: () => void;
+  onOpenBackup: () => void;
 }
 
 interface ArcadeModeTile {
@@ -114,6 +115,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectDifficulty,
   onPlay,
   onToggleMute,
+  onOpenBackup,
 }) => {
   const effectiveSkin = skinFromEngine(activeEngine, swarmTheme, sorterTheme);
   const activeLevel = modeProgress[effectiveSkin]?.currentLevel ?? 1;
@@ -134,6 +136,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Coins size={15} />
             <span>{points}</span>
           </div>
+          <button
+            type="button"
+            className="icon-pill home-mute-btn toy-press"
+            onClick={onOpenBackup}
+            title="Backup & Privacy"
+            aria-label="Open backup and privacy"
+          >
+            <ShieldCheck size={16} />
+          </button>
           <button
             type="button"
             className="icon-pill home-mute-btn toy-press"
