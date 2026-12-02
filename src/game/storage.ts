@@ -10,6 +10,7 @@ import type {
 } from './types';
 
 const STORAGE_KEY = 'colourcollector_profile_v1';
+const CONFLICT_BACKUP_KEY = 'colourcollector_conflict_backup_v1';
 
 export const ASSIST_COSTS: Record<AssistType, number> = {
   extraSlot: 120,
@@ -217,10 +218,164 @@ export function loadProfile(): PlayerProfile {
 
 export function saveProfile(profile: PlayerProfile): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    const serialized = JSON.stringify(profile);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    if (isNativeCapacitor()) {
+      import('@capacitor/preferences')
+        .then(({ Preferences }) => Preferences.set({ key: STORAGE_KEY, value: serialized }))
+        .catch(() => {});
+    }
   } catch {
     // Ignore storage quota errors in restricted environments
   }
+}
+
+function isNativeCapacitor(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.())
+  );
+}
+
+export function hasMeaningfulProfile(profile: PlayerProfile): boolean {
+  if (profile.points > 0 || profile.highestUnlockedLevel > 1 || profile.currentLevel > 1) return true;
+  return Object.values(profile.modeProgress).some((m) => m.highestUnlockedLevel > 1 || m.currentLevel > 1);
+}
+
+export async function hydrateFromNativePreferences(): Promise<PlayerProfile | null> {
+  if (!isNativeCapacitor()) return null;
+  try {
+    const current = loadProfile();
+    if (hasMeaningfulProfile(current)) return null;
+    const { Preferences } = await import('@capacitor/preferences');
+    const { value } = await Preferences.get({ key: STORAGE_KEY });
+    if (!value) return null;
+    const migrated = migrateProfile(JSON.parse(value) as Partial<PlayerProfile>);
+    if (!hasMeaningfulProfile(migrated)) return null;
+    saveProfile(migrated);
+    return migrated;
+  } catch {
+    return null;
+  }
+}
+
+export function exportProfileJson(): string {
+  return JSON.stringify(
+    {
+      schema: 'colourcollector_backup_v1',
+      exportedAt: new Date().toISOString(),
+      profile: loadProfile(),
+    },
+    null,
+    2,
+  );
+}
+
+export function importProfileJson(jsonText: string): { ok: boolean; error?: string; profile?: PlayerProfile } {
+  try {
+    if (typeof jsonText !== 'string' || jsonText.length > 100 * 1024) {
+      return { ok: false, error: 'Backup file exceeds maximum allowable size (100 KB).' };
+    }
+    if (jsonText.includes('__proto__') || jsonText.includes('constructor') || jsonText.includes('prototype')) {
+      return { ok: false, error: 'Invalid backup payload: forbidden property names.' };
+    }
+    const parsed = JSON.parse(jsonText) as { schema?: string; profile?: Partial<PlayerProfile> } & Partial<PlayerProfile>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Invalid JSON backup format.' };
+    }
+    const rawProfile = parsed.profile ?? parsed;
+    const migrated = migrateProfile(rawProfile);
+    saveProfile(migrated);
+    return { ok: true, profile: migrated };
+  } catch {
+    return { ok: false, error: 'Invalid JSON backup file.' };
+  }
+}
+
+export function saveConflictBackup(profile: PlayerProfile): void {
+  try {
+    localStorage.setItem(CONFLICT_BACKUP_KEY, JSON.stringify(profile));
+  } catch {}
+}
+
+export function getConflictBackup(): PlayerProfile | null {
+  try {
+    const raw = localStorage.getItem(CONFLICT_BACKUP_KEY);
+    if (!raw) return null;
+    return migrateProfile(JSON.parse(raw) as Partial<PlayerProfile>);
+  } catch {
+    return null;
+  }
+}
+
+export function restoreConflictBackup(): PlayerProfile | null {
+  const backup = getConflictBackup();
+  if (!backup) return null;
+  const current = loadProfile();
+  saveProfile(backup);
+  saveConflictBackup(current);
+  return backup;
+}
+
+export async function exportBackupSmart(): Promise<{ method: 'share' | 'download' | 'clipboard' | 'manual'; json: string; filename: string }> {
+  const json = exportProfileJson();
+  const filename = `colourcollector-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+  if (isNativeCapacitor()) {
+    try {
+      const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([
+        import('@capacitor/filesystem'),
+        import('@capacitor/share'),
+      ]);
+      const writeRes = await Filesystem.writeFile({
+        path: filename,
+        data: json,
+        directory: Directory.Cache,
+        encoding: Encoding.UTF8,
+      });
+      await Share.share({
+        title: 'ColourCollector Save Backup',
+        text: 'Save backup file for ColourCollector',
+        url: writeRes.uri,
+        dialogTitle: 'Export Save Backup JSON',
+      });
+      return { method: 'share', json, filename };
+    } catch {}
+  }
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([json], filename, { type: 'application/json' });
+      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: 'ColourCollector Save Backup', files: [file] });
+        return { method: 'share', json, filename };
+      }
+    } catch {}
+  }
+
+  if (!isNativeCapacitor() && typeof document !== 'undefined') {
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return { method: 'download', json, filename };
+    } catch {}
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(json);
+      return { method: 'clipboard', json, filename };
+    } catch {}
+  }
+
+  return { method: 'manual', json, filename };
 }
 
 export function calculateLevelReward(

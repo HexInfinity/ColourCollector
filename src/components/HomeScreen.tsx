@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coins, Play, Volume2, VolumeX } from 'lucide-react';
+import { Coins, Play, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { DIFFICULTY_META, skinFromEngine } from '../game/storage';
 import type {
   DifficultyTier,
@@ -24,6 +24,8 @@ interface HomeScreenProps {
   onSelectDifficulty: (tier: DifficultyTier) => void;
   onPlay: () => void;
   onToggleMute: () => void;
+  syncAttention?: boolean;
+  onOpenBackup: () => void;
 }
 
 interface ArcadeModeTile {
@@ -114,6 +116,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectDifficulty,
   onPlay,
   onToggleMute,
+  syncAttention = false,
+  onOpenBackup,
 }) => {
   const effectiveSkin = skinFromEngine(activeEngine, swarmTheme, sorterTheme);
   const activeLevel = modeProgress[effectiveSkin]?.currentLevel ?? 1;
@@ -134,6 +138,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Coins size={15} />
             <span>{points}</span>
           </div>
+          <button
+            type="button"
+            className="icon-pill home-mute-btn toy-press"
+            onClick={onOpenBackup}
+            title={syncAttention ? 'Backup & Privacy (Sync attention needed)' : 'Backup & Privacy'}
+            aria-label="Open backup and privacy"
+            style={{ position: 'relative' }}
+          >
+            <ShieldCheck size={16} />
+            {syncAttention && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 3,
+                  right: 3,
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: '#f59e0b',
+                  border: '1px solid #1e1b4b',
+                }}
+              />
+            )}
+          </button>
           <button
             type="button"
             className="icon-pill home-mute-btn toy-press"
