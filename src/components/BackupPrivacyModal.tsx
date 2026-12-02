@@ -24,12 +24,14 @@ export const BackupPrivacyModal: React.FC<BackupPrivacyModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isDriveSignedIn, setIsDriveSignedIn] = useState(() => colourDriveSync.isSignedIn());
+  const [isDriveSignedIn, setIsDriveSignedIn] = useState(
+    () => colourDriveSync.isSignedIn() || colourDriveSync.isSyncEnabled(),
+  );
   const [conflict, setConflict] = useState<{
     localProfile: PlayerProfile;
     cloudProfile: PlayerProfile;
     fileId?: string;
-  } | null>(null);
+  } | null>(() => colourDriveSync.getPendingConflict());
   const [hasConflictBackup, setHasConflictBackup] = useState(() => Boolean(getConflictBackup()));
   const [showTextBackup, setShowTextBackup] = useState(false);
   const [manualText, setManualText] = useState('');
@@ -182,7 +184,7 @@ export const BackupPrivacyModal: React.FC<BackupPrivacyModalProps> = ({
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
               Backup &amp; Privacy{' '}
               <span style={{ fontSize: 11, opacity: 0.75 }}>
-                v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.2.0'}
+                v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0'}
               </span>
             </h2>
           </div>
@@ -260,7 +262,13 @@ export const BackupPrivacyModal: React.FC<BackupPrivacyModalProps> = ({
               <Cloud size={15} style={{ color: '#93c5fd' }} />
               Google Drive Sync
             </span>
-            <span style={{ fontSize: 11, opacity: 0.75 }}>{isDriveSignedIn ? 'Connected' : 'Local Only'}</span>
+            <span style={{ fontSize: 11, opacity: 0.75 }}>
+              {colourDriveSync.getNeedsReconnect()
+                ? 'Reconnect Needed'
+                : isDriveSignedIn
+                  ? 'Auto-Sync On'
+                  : 'Local Only'}
+            </span>
           </div>
           <p style={{ margin: 0, fontSize: 12, color: '#cbd5e1' }}>
             Stores <code>colourcollector_save_v1.json</code> in your personal Google Drive AppData folder (zero developer servers).

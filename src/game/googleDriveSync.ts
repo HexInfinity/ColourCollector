@@ -13,6 +13,8 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const SAVE_FILE_NAME = 'colourcollector_save_v1.json';
 const TOKEN_KEY = 'colourcollector_gdrive_token_v1';
 const EXPIRY_KEY = 'colourcollector_gdrive_expiry_v1';
+const SYNC_ENABLED_KEY = 'colourcollector_gdrive_sync_enabled_v1';
+const LAST_SYNCED_HASH_KEY = 'colourcollector_gdrive_last_hash_v1';
 
 const DEFAULT_WEB_CLIENT_ID =
   (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string> }).env?.VITE_GOOGLE_WEB_CLIENT_ID) ||
@@ -28,17 +30,109 @@ export interface ColourDriveSyncResult {
   message: string;
 }
 
+export interface PendingSyncConflict {
+  localProfile: PlayerProfile;
+  cloudProfile: PlayerProfile;
+  fileId?: string;
+}
+
+function isNativeCapacitorPlatform(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.())
+  );
+}
+
+function setLocalItem(key: string, value: string): void {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {}
+  }
+  if (isNativeCapacitorPlatform()) {
+    import('@capacitor/preferences')
+      .then(({ Preferences }) => Preferences.set({ key, value }))
+      .catch(() => {});
+  }
+}
+
+function removeLocalItem(key: string): void {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {}
+  }
+  if (isNativeCapacitorPlatform()) {
+    import('@capacitor/preferences')
+      .then(({ Preferences }) => Preferences.remove({ key }))
+      .catch(() => {});
+  }
+}
+
+async function getNativePreference(key: string): Promise<string | null> {
+  if (!isNativeCapacitorPlatform()) return null;
+  try {
+    const { Preferences } = await import('@capacitor/preferences');
+    const { value } = await Preferences.get({ key });
+    return value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function canonicalProfileSnapshot(p: PlayerProfile): string {
+  const sortedModeProgress = Object.keys(p.modeProgress)
+    .sort()
+    .reduce<Record<string, { currentLevel: number; highestUnlockedLevel: number }>>((acc, key) => {
+      const k = key as keyof PlayerProfile['modeProgress'];
+      acc[key] = {
+        currentLevel: p.modeProgress[k].currentLevel,
+        highestUnlockedLevel: p.modeProgress[k].highestUnlockedLevel,
+      };
+      return acc;
+    }, {});
+
+  return JSON.stringify({
+    currentLevel: p.currentLevel,
+    highestUnlockedLevel: p.highestUnlockedLevel,
+    modeProgress: sortedModeProgress,
+    points: p.points,
+    assists: {
+      extraSlot: p.assists.extraSlot,
+      pickAny: p.assists.pickAny,
+      clearColor: p.assists.clearColor,
+      shuffle: p.assists.shuffle,
+    },
+    muted: p.muted,
+    speed2x: p.speed2x,
+    skin: p.skin,
+    activeEngine: p.activeEngine,
+    swarmTheme: p.swarmTheme,
+    sorterTheme: p.sorterTheme,
+    difficulty: p.difficulty,
+  });
+}
+
+export function profilesMatch(a: PlayerProfile, b: PlayerProfile): boolean {
+  return canonicalProfileSnapshot(a) === canonicalProfileSnapshot(b);
+}
+
 class ColourCollectorGoogleDriveSync {
   private accessToken: string | null = null;
   private expiresAt = 0;
+  private syncEnabled = false;
+  private lastSyncedHash: string | null = null;
+  private needsReconnect = false;
+  private pendingConflict: PendingSyncConflict | null = null;
   private initialized = false;
+  private inFlightSync: Promise<ColourDriveSyncResult> | null = null;
 
   constructor() {
-    this.restoreToken();
+    this.restoreFromLocalStorage();
   }
 
   public isNativeCapacitor(): boolean {
-    return typeof window !== 'undefined' && Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+    return isNativeCapacitorPlatform();
   }
 
   public isElectron(): boolean {
@@ -49,42 +143,92 @@ class ColourCollectorGoogleDriveSync {
     return Boolean(this.accessToken && Date.now() < this.expiresAt - 30_000);
   }
 
-  private restoreToken(): void {
+  public isSyncEnabled(): boolean {
+    return this.syncEnabled;
+  }
+
+  public getNeedsReconnect(): boolean {
+    return this.needsReconnect;
+  }
+
+  public getPendingConflict(): PendingSyncConflict | null {
+    return this.pendingConflict;
+  }
+
+  private restoreFromLocalStorage(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
+      this.syncEnabled = window.localStorage.getItem(SYNC_ENABLED_KEY) === 'true';
+      this.lastSyncedHash = window.localStorage.getItem(LAST_SYNCED_HASH_KEY);
       const token = window.localStorage.getItem(TOKEN_KEY);
       const exp = Number(window.localStorage.getItem(EXPIRY_KEY) || '0');
       if (token && exp > Date.now() + 30_000) {
         this.accessToken = token;
         this.expiresAt = exp;
       } else {
-        this.clearToken();
+        this.accessToken = null;
+        this.expiresAt = 0;
       }
     } catch {
-      this.clearToken();
+      this.accessToken = null;
+      this.expiresAt = 0;
     }
+  }
+
+  /** Hydrate sync state from Capacitor Preferences so post-upgrade WebView resets keep sync enabled. */
+  public async init(): Promise<void> {
+    this.restoreFromLocalStorage();
+    if (!isNativeCapacitorPlatform()) return;
+
+    try {
+      const [prefEnabled, prefHash, prefToken, prefExp] = await Promise.all([
+        getNativePreference(SYNC_ENABLED_KEY),
+        getNativePreference(LAST_SYNCED_HASH_KEY),
+        getNativePreference(TOKEN_KEY),
+        getNativePreference(EXPIRY_KEY),
+      ]);
+
+      if (!this.syncEnabled && prefEnabled === 'true') {
+        this.syncEnabled = true;
+        setLocalItem(SYNC_ENABLED_KEY, 'true');
+      }
+      if (!this.lastSyncedHash && prefHash) {
+        this.lastSyncedHash = prefHash;
+        setLocalItem(LAST_SYNCED_HASH_KEY, prefHash);
+      }
+      if (!this.accessToken && prefToken && prefExp) {
+        const expNum = Number(prefExp);
+        if (expNum > Date.now() + 30_000) {
+          this.accessToken = prefToken;
+          this.expiresAt = expNum;
+          setLocalItem(TOKEN_KEY, prefToken);
+          setLocalItem(EXPIRY_KEY, prefExp);
+        }
+      }
+    } catch {}
   }
 
   private saveToken(token: string, expiresInSeconds = 3500): void {
     this.accessToken = token;
     this.expiresAt = Date.now() + expiresInSeconds * 1000;
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(TOKEN_KEY, token);
-        window.localStorage.setItem(EXPIRY_KEY, String(this.expiresAt));
-      } catch {}
-    }
+    this.syncEnabled = true;
+    this.needsReconnect = false;
+    setLocalItem(TOKEN_KEY, token);
+    setLocalItem(EXPIRY_KEY, String(this.expiresAt));
+    setLocalItem(SYNC_ENABLED_KEY, 'true');
+  }
+
+  private saveLastSyncedHash(profile: PlayerProfile): void {
+    const hash = canonicalProfileSnapshot(profile);
+    this.lastSyncedHash = hash;
+    setLocalItem(LAST_SYNCED_HASH_KEY, hash);
   }
 
   public clearToken(): void {
     this.accessToken = null;
     this.expiresAt = 0;
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.removeItem(TOKEN_KEY);
-        window.localStorage.removeItem(EXPIRY_KEY);
-      } catch {}
-    }
+    removeLocalItem(TOKEN_KEY);
+    removeLocalItem(EXPIRY_KEY);
   }
 
   private loadGsiScript(): Promise<void> {
@@ -110,7 +254,7 @@ class ColourCollectorGoogleDriveSync {
     });
   }
 
-  public async signInWithGoogleDrive(): Promise<{ success: boolean; error?: string }> {
+  public async signInWithGoogleDrive(silent = false): Promise<{ success: boolean; error?: string }> {
     if (this.isElectron()) {
       return { success: false, error: 'Google OAuth is blocked inside Electron. Use Export / Import JSON on desktop.' };
     }
@@ -157,10 +301,21 @@ class ColourCollectorGoogleDriveSync {
           resolve({ success: false, error: 'Google Identity Services unavailable.' });
           return;
         }
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve({ success: false, error: 'Google Drive sign-in timed out.' });
+          }
+        }, silent ? 8_000 : 45_000);
+
         const client = oauth2.initTokenClient({
           client_id: DEFAULT_WEB_CLIENT_ID,
           scope: DRIVE_SCOPE,
           callback: (resp) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
             if (resp.access_token) {
               this.saveToken(resp.access_token, 3500);
               resolve({ success: true });
@@ -169,14 +324,32 @@ class ColourCollectorGoogleDriveSync {
             }
           },
         });
-        client.requestAccessToken({ prompt: 'consent' });
+        client.requestAccessToken({ prompt: silent ? '' : 'consent' });
       });
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : 'Google Drive sign-in failed' };
     }
   }
 
+  public async ensureSignedIn(silent = false): Promise<{ success: boolean; error?: string }> {
+    if (this.isSignedIn()) return { success: true };
+    if (silent && !this.syncEnabled) {
+      return { success: false, error: 'Google Drive sync is disabled.' };
+    }
+    const res = await this.signInWithGoogleDrive(silent);
+    if (!res.success && this.syncEnabled) {
+      this.needsReconnect = true;
+    }
+    return res;
+  }
+
   public async signOut(): Promise<void> {
+    this.syncEnabled = false;
+    this.needsReconnect = false;
+    this.lastSyncedHash = null;
+    this.pendingConflict = null;
+    removeLocalItem(SYNC_ENABLED_KEY);
+    removeLocalItem(LAST_SYNCED_HASH_KEY);
     this.clearToken();
     if (this.isNativeCapacitor()) {
       try {
@@ -200,7 +373,7 @@ class ColourCollectorGoogleDriveSync {
     }
     if (resp.status === 401 && allowRetry) {
       this.clearToken();
-      const reauth = await this.signInWithGoogleDrive();
+      const reauth = await this.signInWithGoogleDrive(true);
       if (reauth.success && this.accessToken) {
         return this.fetchWithAuth(url, init, false);
       }
@@ -250,34 +423,46 @@ class ColourCollectorGoogleDriveSync {
     return res.id || existingFileId || '';
   }
 
-  private profilesMatch(a: PlayerProfile, b: PlayerProfile): boolean {
-    return (
-      a.points === b.points &&
-      a.highestUnlockedLevel === b.highestUnlockedLevel &&
-      a.currentLevel === b.currentLevel &&
-      JSON.stringify(a.modeProgress) === JSON.stringify(b.modeProgress)
-    );
+  public sync(options: { silent?: boolean } = {}): Promise<ColourDriveSyncResult> {
+    if (this.inFlightSync) return this.inFlightSync;
+    this.inFlightSync = this.runSync(options).finally(() => {
+      this.inFlightSync = null;
+    });
+    return this.inFlightSync;
   }
 
-  public async sync(): Promise<ColourDriveSyncResult> {
+  private async runSync(options: { silent?: boolean }): Promise<ColourDriveSyncResult> {
     if (!this.isSignedIn()) {
-      return { success: false, status: 'error', message: 'Sign in with Google Drive first.' };
+      const auth = await this.ensureSignedIn(Boolean(options.silent));
+      if (!auth.success) {
+        return {
+          success: false,
+          status: 'error',
+          message: auth.error || 'Sign in with Google Drive first.',
+        };
+      }
     }
+
     try {
       const localProfile = loadProfile();
       const existing = await this.findSaveFile();
       if (!existing) {
-        await this.uploadSaveFile(exportProfileJson());
+        const fileId = await this.uploadSaveFile(exportProfileJson());
+        this.saveLastSyncedHash(localProfile);
+        this.pendingConflict = null;
         return {
           success: true,
           status: 'uploaded',
           profile: localProfile,
+          fileId,
           message: 'Uploaded your ColourCollector save to Google Drive AppData.',
         };
       }
 
       const cloudProfile = await this.downloadSaveFile(existing.id);
-      if (this.profilesMatch(localProfile, cloudProfile)) {
+      if (profilesMatch(localProfile, cloudProfile)) {
+        this.saveLastSyncedHash(localProfile);
+        this.pendingConflict = null;
         return {
           success: true,
           status: 'synced',
@@ -292,10 +477,13 @@ class ColourCollectorGoogleDriveSync {
       if (!localHas && cloudHas) {
         saveConflictBackup(localProfile);
         const imported = importProfileJson(JSON.stringify(cloudProfile));
+        const finalProfile = imported.profile ?? cloudProfile;
+        this.saveLastSyncedHash(finalProfile);
+        this.pendingConflict = null;
         return {
           success: true,
           status: 'downloaded',
-          profile: imported.profile ?? cloudProfile,
+          profile: finalProfile,
           fileId: existing.id,
           message: `Restored Level ${cloudProfile.highestUnlockedLevel} save from Google Drive!`,
         };
@@ -303,6 +491,8 @@ class ColourCollectorGoogleDriveSync {
       if (localHas && !cloudHas) {
         saveConflictBackup(cloudProfile);
         await this.uploadSaveFile(exportProfileJson(), existing.id);
+        this.saveLastSyncedHash(localProfile);
+        this.pendingConflict = null;
         return {
           success: true,
           status: 'uploaded',
@@ -312,6 +502,41 @@ class ColourCollectorGoogleDriveSync {
         };
       }
 
+      // If Drive matches our last-synced snapshot, only this device progressed — upload seamlessly.
+      const cloudHash = canonicalProfileSnapshot(cloudProfile);
+      const localHash = canonicalProfileSnapshot(localProfile);
+      if (this.lastSyncedHash && cloudHash === this.lastSyncedHash) {
+        await this.uploadSaveFile(exportProfileJson(), existing.id);
+        this.saveLastSyncedHash(localProfile);
+        this.pendingConflict = null;
+        return {
+          success: true,
+          status: 'uploaded',
+          profile: localProfile,
+          fileId: existing.id,
+          message: 'Synced latest progress to Google Drive.',
+        };
+      }
+      if (this.lastSyncedHash && localHash === this.lastSyncedHash) {
+        saveConflictBackup(localProfile);
+        const imported = importProfileJson(JSON.stringify(cloudProfile));
+        const finalProfile = imported.profile ?? cloudProfile;
+        this.saveLastSyncedHash(finalProfile);
+        this.pendingConflict = null;
+        return {
+          success: true,
+          status: 'downloaded',
+          profile: finalProfile,
+          fileId: existing.id,
+          message: `Synced newer Level ${cloudProfile.highestUnlockedLevel} save from Google Drive.`,
+        };
+      }
+
+      this.pendingConflict = {
+        localProfile,
+        cloudProfile,
+        fileId: existing.id,
+      };
       return {
         success: false,
         status: 'conflict',
@@ -339,6 +564,8 @@ class ColourCollectorGoogleDriveSync {
       if (choice === 'cloud') {
         saveConflictBackup(localProfile);
         saveProfile(cloudProfile);
+        this.saveLastSyncedHash(cloudProfile);
+        this.pendingConflict = null;
         return {
           success: true,
           status: 'downloaded',
@@ -351,6 +578,8 @@ class ColourCollectorGoogleDriveSync {
           JSON.stringify({ schema: 'colourcollector_backup_v1', exportedAt: new Date().toISOString(), profile: localProfile }, null, 2),
           fileId
         );
+        this.saveLastSyncedHash(localProfile);
+        this.pendingConflict = null;
         return {
           success: true,
           status: 'uploaded',

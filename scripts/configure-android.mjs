@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+const runNum = process.env.GITHUB_RUN_NUMBER;
+const androidVersionName = runNum ? `${pkg.version}.${runNum}` : pkg.version;
+
 const gradlePath = path.resolve('android/app/build.gradle');
 if (fs.existsSync(gradlePath)) {
   let gradle = fs.readFileSync(gradlePath, 'utf8');
@@ -10,7 +14,7 @@ if (fs.existsSync(gradlePath)) {
       'versionCode System.getenv("ANDROID_VERSION_CODE") ? Integer.parseInt(System.getenv("ANDROID_VERSION_CODE")) : 100'
     );
   }
-  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "0.2.0"');
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${androidVersionName}"`);
   if (!gradle.includes('ciPersistent')) {
     gradle = gradle.replace(
       /buildTypes\s*\{/,

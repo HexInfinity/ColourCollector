@@ -29,6 +29,7 @@ import {
   saveProfile,
   skinFromEngine,
 } from './game/storage';
+import { colourDriveSync } from './game/googleDriveSync';
 import type {
   AssistType,
   ColorId,
@@ -141,14 +142,55 @@ function readInitialDeepLink(): {
 export const App: React.FC = () => {
   const [deepLink] = useState(readInitialDeepLink);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [syncAttention, setSyncAttention] = useState(false);
+  const syncTimerRef = useRef<number | null>(null);
+
+  const runBackgroundSync = useCallback(async () => {
+    if (!colourDriveSync.isSyncEnabled()) return;
+    const res = await colourDriveSync.sync({ silent: true });
+    if (res.status === 'downloaded' && res.profile) {
+      setProfile(res.profile);
+    }
+    setSyncAttention(Boolean(colourDriveSync.getPendingConflict() || colourDriveSync.getNeedsReconnect()));
+  }, []);
+
+  const scheduleBackgroundSync = useCallback(() => {
+    if (!colourDriveSync.isSyncEnabled()) return;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void runBackgroundSync();
+    }, 800);
+  }, [runBackgroundSync]);
 
   useEffect(() => {
-    void hydrateFromNativePreferences().then((restored) => {
+    let active = true;
+    void Promise.all([hydrateFromNativePreferences(), colourDriveSync.init()]).then(([restored]) => {
+      if (!active) return;
       if (restored) {
         setProfile(restored);
       }
+      if (colourDriveSync.isSyncEnabled()) {
+        void runBackgroundSync();
+      }
     });
-  }, []);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && colourDriveSync.isSyncEnabled()) {
+        void runBackgroundSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, [runBackgroundSync]);
 
   const [profile, setProfile] = useState<PlayerProfile>(() => {
     const loaded = loadProfile();
@@ -211,13 +253,17 @@ export const App: React.FC = () => {
 
   const forceRender = useCallback(() => setVersion((v) => v + 1), []);
 
-  const updateProfile = useCallback((updater: (prev: PlayerProfile) => PlayerProfile) => {
-    setProfile((prev) => {
-      const next = updater(prev);
-      saveProfile(next);
-      return next;
-    });
-  }, []);
+  const updateProfile = useCallback(
+    (updater: (prev: PlayerProfile) => PlayerProfile) => {
+      setProfile((prev) => {
+        const next = updater(prev);
+        saveProfile(next);
+        return next;
+      });
+      scheduleBackgroundSync();
+    },
+    [scheduleBackgroundSync],
+  );
 
   const startLevel = useCallback(
     (levelNum: number, overrideSkin?: SkinId, overrideDifficulty?: DifficultyTier) => {
@@ -616,12 +662,19 @@ export const App: React.FC = () => {
               setScreen('game');
             }}
             onToggleMute={handleToggleMute}
+            syncAttention={syncAttention}
             onOpenBackup={() => setShowBackupModal(true)}
           />
           {showBackupModal && (
             <BackupPrivacyModal
-              onProfileRestored={(restored) => setProfile(restored)}
-              onClose={() => setShowBackupModal(false)}
+              onProfileRestored={(restored) => {
+                setProfile(restored);
+                setSyncAttention(Boolean(colourDriveSync.getPendingConflict() || colourDriveSync.getNeedsReconnect()));
+              }}
+              onClose={() => {
+                setShowBackupModal(false);
+                setSyncAttention(Boolean(colourDriveSync.getPendingConflict() || colourDriveSync.getNeedsReconnect()));
+              }}
             />
           )}
         </div>

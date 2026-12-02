@@ -24,6 +24,7 @@ interface HomeScreenProps {
   onSelectDifficulty: (tier: DifficultyTier) => void;
   onPlay: () => void;
   onToggleMute: () => void;
+  syncAttention?: boolean;
   onOpenBackup: () => void;
 }
 
@@ -115,6 +116,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectDifficulty,
   onPlay,
   onToggleMute,
+  syncAttention = false,
   onOpenBackup,
 }) => {
   const effectiveSkin = skinFromEngine(activeEngine, swarmTheme, sorterTheme);
@@ -140,10 +142,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             type="button"
             className="icon-pill home-mute-btn toy-press"
             onClick={onOpenBackup}
-            title="Backup & Privacy"
+            title={syncAttention ? 'Backup & Privacy (Sync attention needed)' : 'Backup & Privacy'}
             aria-label="Open backup and privacy"
+            style={{ position: 'relative' }}
           >
             <ShieldCheck size={16} />
+            {syncAttention && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 3,
+                  right: 3,
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: '#f59e0b',
+                  border: '1px solid #1e1b4b',
+                }}
+              />
+            )}
           </button>
           <button
             type="button"
