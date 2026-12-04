@@ -574,6 +574,32 @@ const PROCEDURAL_OBJECTS: ObjectSpec[] = [
   },
 ];
 
+function trimGridWithMargin(grid: Grid, margin = 1): Grid {
+  const rows = grid.length;
+  const cols = rows > 0 ? grid[0].length : 0;
+  let minR = rows, maxR = -1, minC = cols, maxC = -1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (grid[r][c] !== null) {
+        if (r < minR) minR = r;
+        if (r > maxR) maxR = r;
+        if (c < minC) minC = c;
+        if (c > maxC) maxC = c;
+      }
+    }
+  }
+  if (maxR < minR || maxC < minC) return grid;
+  const r0 = Math.max(0, minR - margin);
+  const r1 = Math.min(rows - 1, maxR + margin);
+  const c0 = Math.max(0, minC - margin);
+  const c1 = Math.min(cols - 1, maxC + margin);
+  const out: Grid = [];
+  for (let r = r0; r <= r1; r++) {
+    out.push(grid[r].slice(c0, c1 + 1));
+  }
+  return out;
+}
+
 function generateProceduralGrid(
   levelNumber: number,
   difficulty: DifficultyTier,
@@ -584,7 +610,7 @@ function generateProceduralGrid(
   const palette = spec.palettes[Math.floor(rand() * spec.palettes.length)];
   const weave = difficulty !== 'relaxed';
   return {
-    grid: spec.draw(size, palette, weave),
+    grid: trimGridWithMargin(spec.draw(size, palette, weave), 1),
     label: `${spec.name} #${levelNumber - TEMPLATES.length}`,
   };
 }
@@ -772,9 +798,21 @@ function buildSolvableQueue(
   let boxSeq = 1;
   let linkSeq = 1;
 
-  const baseMax = levelNumber <= 3 ? 26 : levelNumber <= 8 ? 34 : 42;
+  const baseMax =
+    difficulty === 'master' && exposureMode !== 'frontOnly'
+      ? levelNumber <= 3
+        ? 16
+        : 20
+      : levelNumber <= 3
+        ? 26
+        : levelNumber <= 8
+          ? 34
+          : 42;
   const maxBatch = exposureMode === 'frontOnly' ? Math.min(18, baseMax) : baseMax;
-  const minBatch = exposureMode === 'frontOnly' ? 4 : 10;
+  const minBatch =
+    exposureMode === 'frontOnly' ? 4 : difficulty === 'master' ? 6 : 10;
+  let trioCount = 0;
+  let lastWasLinked = false;
   const linkChance =
     difficulty === 'relaxed'
       ? 0
@@ -853,13 +891,15 @@ function buildSolvableQueue(
       }
     }
 
-    // Rare 3-box linked Trio on Master tier (adjacent equal-height columns)
+    // Rare 3-box linked Trio on Master tier (at most 1 per level, never stacked back-to-back)
     if (
       difficulty === 'master' &&
       exposureMode !== 'frontOnly' &&
+      !lastWasLinked &&
+      trioCount < 1 &&
       colors.length >= 3 &&
       equalTrios.length > 0 &&
-      rand() < 0.14
+      rand() < 0.16
     ) {
       const [c1, c2, c3] = equalTrios[Math.floor(rand() * equalTrios.length)];
       const colA = colors[0];
@@ -873,6 +913,8 @@ function buildSolvableQueue(
         columns[c1].push({ id: `box_${levelNumber}_${boxSeq++}`, color: colA, count: actA, linkedGroupId: linkId });
         columns[c2].push({ id: `box_${levelNumber}_${boxSeq++}`, color: colB, count: actB, linkedGroupId: linkId });
         columns[c3].push({ id: `box_${levelNumber}_${boxSeq++}`, color: colC, count: actC, linkedGroupId: linkId });
+        trioCount++;
+        lastWasLinked = true;
         continue;
       }
     }
@@ -885,7 +927,7 @@ function buildSolvableQueue(
     }
 
     // Progressively create linked pairs from two concurrently exposed colours
-    if (linkChance > 0 && colors.length >= 2 && equalPairs.length > 0 && rand() < linkChance) {
+    if (linkChance > 0 && !lastWasLinked && colors.length >= 2 && equalPairs.length > 0 && rand() < linkChance) {
       const colorA = colors[0];
       const colorB =
         difficulty === 'master'
@@ -964,14 +1006,30 @@ function buildSolvableQueue(
             count: actualB,
             linkedGroupId: linkId,
           });
+          lastWasLinked = true;
           continue;
         }
       }
     }
 
-    // Single box peel
-    const pickIdx = rand() < 0.65 ? 0 : Math.floor(rand() * colors.length);
-    const chosenColor = colors[pickIdx];
+    // Single box peel (diversify colours on non-frontOnly Master so 4 identical colours don't flood row 0)
+    const row0Colors = new Set(columns.map((col) => col[0]?.color).filter(Boolean));
+    const freshColors = colors.filter((c) => !row0Colors.has(c));
+    const useFresh =
+      difficulty === 'master' &&
+      exposureMode !== 'frontOnly' &&
+      freshColors.length > 0 &&
+      rand() < 0.75;
+    const colorPool = useFresh ? freshColors : colors;
+    const pickIdx =
+      difficulty === 'master' && exposureMode !== 'frontOnly'
+        ? rand() < 0.35
+          ? 0
+          : Math.floor(rand() * colorPool.length)
+        : rand() < 0.65
+          ? 0
+          : Math.floor(rand() * colors.length);
+    const chosenColor = colorPool[pickIdx];
     const candidates = byColor.get(chosenColor)!;
     const availHits = countHits(candidates);
 
@@ -1008,7 +1066,7 @@ function buildSolvableQueue(
       columns[2].length,
       columns[3].length,
     );
-    const shortCols = [0, 1, 2, 3].filter((c) => columns[c].length <= minLen + 1);
+    const shortCols = [0, 1, 2, 3].filter((c) => columns[c].length === minLen);
     const chosenCol = shortCols[Math.floor(rand() * shortCols.length)];
 
     columns[chosenCol].push({
@@ -1016,6 +1074,7 @@ function buildSolvableQueue(
       color: chosenColor,
       count: actualUsed,
     });
+    lastWasLinked = false;
   }
 
   return columns;
@@ -1053,7 +1112,8 @@ export function getLevel(
   if (safeNum <= TEMPLATES.length) {
     const order = SKIN_TEMPLATE_ORDER[skin] ?? SKIN_TEMPLATE_ORDER.ants!;
     const tpl = TEMPLATES[order[safeNum - 1]];
-    const grid = upscaleGrid2x(parseAsciiGrid(tpl.art));
+    const rawGrid = upscaleGrid2x(parseAsciiGrid(tpl.art));
+    const grid = exposureMode === 'frontOnly' ? rawGrid : trimGridWithMargin(rawGrid, 1);
     const { iceGrid, crates } = buildObstaclesAndIce(
       grid,
       safeNum,

@@ -312,7 +312,7 @@ describe('level solvability', () => {
       ],
     };
 
-    const state = createGameState(level, 'ants', 'master'); // 4 slots
+    const state = createGameState(level, 'ants', 'master'); // 5 slots
     expect(canPickBox(state, 0, 0)).toBe(true);
     expect(pickBox(state, 0, 0)).toBe(true);
     expect(state.columns[0]).toHaveLength(0);
@@ -325,6 +325,7 @@ describe('level solvability', () => {
     expect(state.slots[1]?.linkedGroupId).toBe('T1');
     expect(state.slots[2]?.linkedGroupId).toBe('T1');
     expect(state.slots[3]).toBeNull();
+    expect(state.slots[4]).toBeNull();
   });
 
   it('compacts scattered dock holes when placing a linked pair and updates flying ant slotIndex', () => {
@@ -343,11 +344,12 @@ describe('level solvability', () => {
     };
 
     const state = createGameState(level, 'ants', 'master');
-    // Simulate scattered holes: [null, White 18 (L_old), Yellow 0 (L_old), null]
+    // Simulate scattered single-slot holes: [null, White 18 (L_old), null, Yellow 0 (L_old), null]
     state.slots[0] = null;
     state.slots[1] = { id: 'old1', color: 'white', remaining: 18, maxCount: 18, linkedGroupId: 'L_old' };
-    state.slots[2] = { id: 'old2', color: 'yellow', remaining: 0, maxCount: 7, linkedGroupId: 'L_old' };
-    state.slots[3] = null;
+    state.slots[2] = null;
+    state.slots[3] = { id: 'old2', color: 'yellow', remaining: 0, maxCount: 7, linkedGroupId: 'L_old' };
+    state.slots[4] = null;
     state.ants.push({
       id: 'ant_test',
       color: 'white',

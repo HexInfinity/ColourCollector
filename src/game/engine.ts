@@ -58,7 +58,7 @@ export function createGameState(
     ? level.crates.map((crate) => ({ ...crate }))
     : [];
 
-  const maxSlots = difficulty === 'relaxed' ? 6 : difficulty === 'master' ? 4 : 5;
+  const maxSlots = difficulty === 'relaxed' ? 6 : 5;
   return {
     levelNumber: level.levelNumber,
     levelName: level.name,

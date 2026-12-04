@@ -324,7 +324,8 @@ export const App: React.FC = () => {
         const frozen = juiceRef.current.update(dt);
 
         if (!frozen) {
-          const events = tickGame(state, dt, profile.speed2x ? 2 : 1);
+          const queueEmpty = state.columns.every((col) => col.length === 0);
+          const events = tickGame(state, dt, queueEmpty ? 8 : profile.speed2x ? 2 : 1);
 
           if (events.collected > 0) {
             if (state.skin === 'balloons') {

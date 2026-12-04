@@ -135,7 +135,7 @@ describe('Phase A mechanics: crates, frozen tiles & blocked slots', () => {
     };
 
     const state = createGameState(level, 'ants', 'master');
-    expect(state.maxSlots).toBe(4);
+    expect(state.maxSlots).toBe(5);
     expect(pickBox(state, 0, 0)).toBe(true);
 
     let cracked = 0;
@@ -285,7 +285,7 @@ describe('Phase A 3-tier solvability guardrail', () => {
     for (let lvl = 1; lvl <= HANDCRAFTED_LEVEL_COUNT; lvl++) {
       const state = solveColonyLevel(lvl, 'ants', 'master');
       expect(state.status, `Master lvl ${lvl}`).toBe('won');
-      expect(state.maxSlots).toBe(4);
+      expect(state.maxSlots).toBe(5);
     }
   }, 25_000);
 
