@@ -121,22 +121,72 @@ export function countFreeSlots(state: GameState): number {
   return free;
 }
 
+export function findLinkedGroup(
+  columns: SupplyColumns,
+  linkedGroupId: string,
+): { col: number; row: number; box: QueueBox }[] {
+  const members: { col: number; row: number; box: QueueBox }[] = [];
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < columns[c].length; r++) {
+      const box = columns[c][r];
+      if (box.linkedGroupId === linkedGroupId) {
+        members.push({ col: c, row: r, box });
+      }
+    }
+  }
+  return members;
+}
+
 export function findLinkedPartner(
   columns: SupplyColumns,
   colIndex: number,
   rowIndex: number,
   linkedGroupId: string,
 ): { col: number; row: number; box: QueueBox } | null {
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < columns[c].length; r++) {
-      if (c === colIndex && r === rowIndex) continue;
-      const box = columns[c][r];
-      if (box.linkedGroupId === linkedGroupId) {
-        return { col: c, row: r, box };
-      }
-    }
+  for (const m of findLinkedGroup(columns, linkedGroupId)) {
+    if (m.col !== colIndex || m.row !== rowIndex) return m;
   }
   return null;
+}
+
+function findContiguousEmptyStart(slots: (SlotBox | null)[], needed: number): number {
+  let run = 0;
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i] === null) {
+      run++;
+      if (run >= needed) return i - needed + 1;
+    } else {
+      run = 0;
+    }
+  }
+  return -1;
+}
+
+/** Compacts occupied dock slots to the left while keeping ant.slotIndex & cooldowns in sync. */
+function compactDockSlots(state: GameState): void {
+  const newSlots: (SlotBox | null)[] = Array.from({ length: state.slots.length }, () => null);
+  const newCooldowns: number[] = Array.from({ length: state.dispatchCooldowns.length }, () => 0);
+  const indexMap = new Map<number, number>();
+  let writeIdx = 0;
+
+  for (let i = 0; i < state.slots.length; i++) {
+    const s = state.slots[i];
+    if (s !== null) {
+      indexMap.set(i, writeIdx);
+      newSlots[writeIdx] = s;
+      newCooldowns[writeIdx] = state.dispatchCooldowns[i] ?? 0;
+      writeIdx++;
+    }
+  }
+
+  state.slots = newSlots;
+  state.dispatchCooldowns = newCooldowns;
+  for (const ant of state.ants) {
+    const mapped = indexMap.get(ant.slotIndex);
+    if (mapped !== undefined) {
+      ant.slotIndex = mapped;
+    }
+  }
 }
 
 export function canPickBox(
@@ -157,12 +207,12 @@ export function canPickBox(
   const freeSlots = countFreeSlots(state);
 
   if (box.linkedGroupId) {
-    const partner = findLinkedPartner(state.columns, colIndex, rowIndex, box.linkedGroupId);
-    if (partner) {
-      if (state.activeMode !== 'pickAny' && partner.row !== 0) {
+    const group = findLinkedGroup(state.columns, box.linkedGroupId);
+    if (group.length >= 2) {
+      if (state.activeMode !== 'pickAny' && group.some((m) => m.row !== 0)) {
         return false;
       }
-      return freeSlots >= 2;
+      return freeSlots >= group.length;
     }
   }
 
@@ -177,40 +227,41 @@ export function pickBox(
   if (!canPickBox(state, colIndex, rowIndex)) return false;
 
   const picked = state.columns[colIndex][rowIndex];
-  let partner: { col: number; row: number; box: QueueBox } | null = null;
+  const group = picked.linkedGroupId
+    ? findLinkedGroup(state.columns, picked.linkedGroupId)
+    : [{ col: colIndex, row: rowIndex, box: picked }];
 
-  if (picked.linkedGroupId) {
-    partner = findLinkedPartner(state.columns, colIndex, rowIndex, picked.linkedGroupId);
+  const membersToPick =
+    group.length > 0 ? group : [{ col: colIndex, row: rowIndex, box: picked }];
+
+  // Remove from columns (highest row index first per column)
+  const sortedForSplice = [...membersToPick].sort((a, b) => b.row - a.row);
+  for (const m of sortedForSplice) {
+    state.columns[m.col].splice(m.row, 1);
   }
 
-  // Remove from columns (remove higher row index first if same column, though linked pairs are always in adjacent columns)
-  state.columns[colIndex].splice(rowIndex, 1);
-  if (partner) {
-    const adjustedRow =
-      partner.col === colIndex && partner.row > rowIndex ? partner.row - 1 : partner.row;
-    state.columns[partner.col].splice(adjustedRow, 1);
+  // Ensure contiguous empty dock slots when placing a linked pair/trio
+  let startIdx = findContiguousEmptyStart(state.slots, membersToPick.length);
+  if (startIdx === -1 && membersToPick.length >= 2) {
+    compactDockSlots(state);
+    startIdx = findContiguousEmptyStart(state.slots, membersToPick.length);
   }
 
-  const placeInSlot = (box: QueueBox) => {
-    const idx = state.slots.findIndex((s) => s === null);
-    if (idx === -1) return;
+  const orderedForSlots = [...membersToPick].sort((a, b) => a.col - b.col || a.row - b.row);
+  for (let offset = 0; offset < orderedForSlots.length; offset++) {
+    const box = orderedForSlots[offset].box;
+    const idx =
+      startIdx !== -1 ? startIdx + offset : state.slots.findIndex((s) => s === null);
+    if (idx === -1) break;
     const slotBox: SlotBox = {
       id: box.id,
       color: box.color,
       remaining: box.count,
       maxCount: box.count,
-      linkedGroupId: box.linkedGroupId,
+      linkedGroupId: membersToPick.length >= 2 ? box.linkedGroupId : undefined,
     };
     state.slots[idx] = slotBox;
     state.dispatchCooldowns[idx] = 0;
-  };
-
-  if (partner && partner.col < colIndex) {
-    placeInSlot(partner.box);
-    placeInSlot(picked);
-  } else {
-    placeInSlot(picked);
-    if (partner) placeInSlot(partner.box);
   }
 
   if (state.activeMode === 'pickAny') {
@@ -656,19 +707,22 @@ export function applyClearColor(state: GameState, targetColor: ColorId): boolean
     }
   }
 
-  // 3. Clear matching slots (and unlink/free partners already at 0)
+  // 3. Clear matching slots (and unlink/free partners when < 2 members remain)
   for (let i = 0; i < state.slots.length; i++) {
     const s = state.slots[i];
     if (s && s.color === targetColor) {
       const linkId = s.linkedGroupId;
       state.slots[i] = null;
       if (linkId) {
-        for (let j = 0; j < state.slots.length; j++) {
-          const partner = state.slots[j];
-          if (partner && partner.linkedGroupId === linkId) {
-            partner.linkedGroupId = undefined;
-            if (partner.remaining <= 0) {
-              state.slots[j] = null;
+        const remainingMembers = state.slots.filter((p) => p?.linkedGroupId === linkId);
+        if (remainingMembers.length < 2) {
+          for (let j = 0; j < state.slots.length; j++) {
+            const partner = state.slots[j];
+            if (partner && partner.linkedGroupId === linkId) {
+              partner.linkedGroupId = undefined;
+              if (partner.remaining <= 0) {
+                state.slots[j] = null;
+              }
             }
           }
         }
@@ -677,18 +731,19 @@ export function applyClearColor(state: GameState, targetColor: ColorId): boolean
     }
   }
 
-  // 4. Remove matching boxes from the queue (unlink partner if needed)
+  // 4. Remove matching boxes from the queue (unlink remaining member if < 2 remain)
   for (let c = 0; c < 4; c++) {
     for (let r = state.columns[c].length - 1; r >= 0; r--) {
       const box = state.columns[c][r];
       if (box.color === targetColor) {
-        if (box.linkedGroupId) {
-          const partner = findLinkedPartner(state.columns, c, r, box.linkedGroupId);
-          if (partner) {
-            partner.box.linkedGroupId = undefined;
+        const linkId = box.linkedGroupId;
+        state.columns[c].splice(r, 1);
+        if (linkId) {
+          const rest = findLinkedGroup(state.columns, linkId);
+          if (rest.length < 2) {
+            for (const m of rest) m.box.linkedGroupId = undefined;
           }
         }
-        state.columns[c].splice(r, 1);
         removedAny = true;
       }
     }

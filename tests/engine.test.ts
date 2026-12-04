@@ -295,4 +295,81 @@ describe('level solvability', () => {
       expect(state.status).toBe('won');
     }
   });
+
+  it('picks all 3 members of a linked Trio atomically and places them adjacent', () => {
+    const level: LevelDefinition = {
+      levelNumber: 13,
+      name: 'Trio Pick Test',
+      grid: [
+        ['red', 'yellow', 'orange'],
+        ['red', 'yellow', 'orange'],
+      ],
+      columns: [
+        [{ id: 't1', color: 'red', count: 2, linkedGroupId: 'T1' }],
+        [{ id: 't2', color: 'yellow', count: 2, linkedGroupId: 'T1' }],
+        [{ id: 't3', color: 'orange', count: 2, linkedGroupId: 'T1' }],
+        [{ id: 's1', color: 'white', count: 1 }],
+      ],
+    };
+
+    const state = createGameState(level, 'ants', 'master'); // 4 slots
+    expect(canPickBox(state, 0, 0)).toBe(true);
+    expect(pickBox(state, 0, 0)).toBe(true);
+    expect(state.columns[0]).toHaveLength(0);
+    expect(state.columns[1]).toHaveLength(0);
+    expect(state.columns[2]).toHaveLength(0);
+    expect(state.slots[0]?.color).toBe('red');
+    expect(state.slots[1]?.color).toBe('yellow');
+    expect(state.slots[2]?.color).toBe('orange');
+    expect(state.slots[0]?.linkedGroupId).toBe('T1');
+    expect(state.slots[1]?.linkedGroupId).toBe('T1');
+    expect(state.slots[2]?.linkedGroupId).toBe('T1');
+    expect(state.slots[3]).toBeNull();
+  });
+
+  it('compacts scattered dock holes when placing a linked pair and updates flying ant slotIndex', () => {
+    const level: LevelDefinition = {
+      levelNumber: 13,
+      name: 'Dock Compaction Test',
+      grid: [
+        ['white', 'yellow', 'red', 'blue'],
+      ],
+      columns: [
+        [{ id: 'p1', color: 'white', count: 2, linkedGroupId: 'L_new' }],
+        [{ id: 'p2', color: 'yellow', count: 2, linkedGroupId: 'L_new' }],
+        [],
+        [],
+      ],
+    };
+
+    const state = createGameState(level, 'ants', 'master');
+    // Simulate scattered holes: [null, White 18 (L_old), Yellow 0 (L_old), null]
+    state.slots[0] = null;
+    state.slots[1] = { id: 'old1', color: 'white', remaining: 18, maxCount: 18, linkedGroupId: 'L_old' };
+    state.slots[2] = { id: 'old2', color: 'yellow', remaining: 0, maxCount: 7, linkedGroupId: 'L_old' };
+    state.slots[3] = null;
+    state.ants.push({
+      id: 'ant_test',
+      color: 'white',
+      slotIndex: 1,
+      targetRow: 0,
+      targetCol: 0,
+      phase: 'returning',
+      progress: 0.5,
+      tripDuration: 1,
+      path: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      lateralOffset: 0,
+    });
+
+    expect(pickBox(state, 0, 0)).toBe(true);
+    // Existing pair shifted left to [0, 1]; new pair placed adjacent at [2, 3]
+    expect((state.slots[0] as SlotBox | null)?.id).toBe('old1');
+    expect((state.slots[1] as SlotBox | null)?.id).toBe('old2');
+    expect((state.slots[2] as SlotBox | null)?.id).toBe('p1');
+    expect((state.slots[3] as SlotBox | null)?.id).toBe('p2');
+    expect((state.slots[2] as SlotBox | null)?.linkedGroupId).toBe('L_new');
+    expect((state.slots[3] as SlotBox | null)?.linkedGroupId).toBe('L_new');
+    // Flying ant followed old1 from slot 1 -> slot 0
+    expect(state.ants[0].slotIndex).toBe(0);
+  });
 });

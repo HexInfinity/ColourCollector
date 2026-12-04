@@ -116,12 +116,14 @@ export const SupplyQueue: React.FC<SupplyQueueProps> = ({
     const pairs: VisibleLinkPair[] = [];
     for (const [groupId, eps] of groups.entries()) {
       if (eps.length < 2) continue;
-      // Keep the shallower endpoint as `a` so off-bottom links anchor from visible tile `a` -> deep target `b`
-      eps.sort((x, y) => x.row - y.row || x.col - y.col);
-      const a = eps[0];
-      const b = eps[1];
-      if (a.row < MAX_VISIBLE_ROWS || b.row < MAX_VISIBLE_ROWS) {
-        pairs.push({ groupId, a, b });
+      // Sort left-to-right by column so pairs and trios render consecutive connectors A—B—C
+      eps.sort((x, y) => x.col - y.col || x.row - y.row);
+      for (let i = 0; i < eps.length - 1; i++) {
+        const a = eps[i];
+        const b = eps[i + 1];
+        if (a.row < MAX_VISIBLE_ROWS || b.row < MAX_VISIBLE_ROWS) {
+          pairs.push({ groupId, a, b });
+        }
       }
     }
     return pairs;
@@ -310,7 +312,7 @@ export const SupplyQueue: React.FC<SupplyQueueProps> = ({
 
               return (
                 <g
-                  key={groupId}
+                  key={`${groupId}_${a.col}_${b.col}`}
                   className={`link-pipe-group ${isTugged ? 'tugged' : ''}`}
                 >
                   {/* Drop shadow */}
