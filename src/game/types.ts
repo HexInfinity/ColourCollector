@@ -118,6 +118,8 @@ export interface LevelDefinition {
   grid: Grid;
   iceGrid?: boolean[][];
   crates?: CrateBlocker[];
+  streamGrid?: boolean[][];
+  conduit?: { row: number; col: number } | null;
   columns: SupplyColumns;
   difficulty?: DifficultyTier;
   isProcedural?: boolean;
@@ -132,6 +134,9 @@ export interface GameState {
   grid: Grid;
   iceGrid: boolean[][];
   crates: CrateBlocker[];
+  streamGrid?: boolean[][];
+  conduit?: { row: number; col: number } | null;
+  streamUnlocked?: boolean;
   rows: number;
   cols: number;
   totalPixels: number;

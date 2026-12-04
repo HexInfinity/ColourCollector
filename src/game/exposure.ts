@@ -20,6 +20,8 @@ export function getExposedCells(
   grid: Grid,
   mode: ExposureMode = 'perimeter',
   crates: CrateBlocker[] = [],
+  streamGrid?: boolean[][],
+  streamUnlocked = true,
 ): CellCoord[] {
   const rows = grid.length;
   if (rows === 0) return [];
@@ -34,6 +36,8 @@ export function getExposedCells(
   }
   const hasCrate = (r: number, c: number) =>
     crateSet.size > 0 && crateSet.has(cellKey(r, c));
+  const hasStream = (r: number, c: number) =>
+    !streamUnlocked && Boolean(streamGrid?.[r]?.[c]);
 
   if (mode === 'frontOnly') {
     const front: CellCoord[] = [];
@@ -56,7 +60,7 @@ export function getExposedCells(
   const exposed: CellCoord[] = [];
 
   const trySeed = (r: number, c: number) => {
-    if (hasCrate(r, c)) return;
+    if (hasCrate(r, c) || hasStream(r, c)) return;
     const val = grid[r][c];
     if (val === null) {
       if (!visitedEmpty[r][c]) {
@@ -105,7 +109,7 @@ export function getExposedCells(
       const nr = r + dr;
       const nc = c + dc;
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-      if (hasCrate(nr, nc)) continue;
+      if (hasCrate(nr, nc) || hasStream(nr, nc)) continue;
       const val = grid[nr][nc];
       if (val === null) {
         if (!visitedEmpty[nr][nc]) {
@@ -126,8 +130,10 @@ export function getExposedSet(
   grid: Grid,
   mode: ExposureMode = 'perimeter',
   crates: CrateBlocker[] = [],
+  streamGrid?: boolean[][],
+  streamUnlocked = true,
 ): Set<string> {
-  const cells = getExposedCells(grid, mode, crates);
+  const cells = getExposedCells(grid, mode, crates, streamGrid, streamUnlocked);
   const set = new Set<string>();
   for (const cell of cells) {
     set.add(cellKey(cell.row, cell.col));

@@ -68,6 +68,9 @@ export function createGameState(
     grid,
     iceGrid,
     crates,
+    streamGrid: level.streamGrid ? level.streamGrid.map((row) => [...row]) : undefined,
+    conduit: level.conduit ? { ...level.conduit } : null,
+    streamUnlocked: !level.conduit,
     rows,
     cols,
     totalPixels,
@@ -88,7 +91,13 @@ export function createGameState(
 }
 
 function refreshSlotBlockedFlags(state: GameState): void {
-  const exposed = getExposedCells(state.grid, state.exposureMode, state.crates);
+  const exposed = getExposedCells(
+    state.grid,
+    state.exposureMode,
+    state.crates,
+    state.streamGrid,
+    state.streamUnlocked ?? true,
+  );
   const exposedColors = new Set(exposed.map((c) => c.color));
   for (let i = 0; i < state.slots.length; i++) {
     const slot = state.slots[i];
@@ -334,6 +343,13 @@ export function tickGame(
           state.grid[ant.targetRow][ant.targetCol] = null;
           state.clearedPixels++;
           events.collected++;
+          if (
+            state.conduit &&
+            ant.targetRow === state.conduit.row &&
+            ant.targetCol === state.conduit.col
+          ) {
+            state.streamUnlocked = true;
+          }
           state.poppingCells.push({
             row: ant.targetRow,
             col: ant.targetCol,
@@ -424,7 +440,13 @@ export function tickGame(
   }
 
   // 4. Dispatch new ants from active slots
-  const exposed = getExposedCells(state.grid, state.exposureMode, state.crates);
+  const exposed = getExposedCells(
+    state.grid,
+    state.exposureMode,
+    state.crates,
+    state.streamGrid,
+    state.streamUnlocked ?? true,
+  );
   for (let i = 0; i < state.slots.length; i++) {
     state.dispatchCooldowns[i] = Math.max(0, state.dispatchCooldowns[i] - dt);
     const slot = state.slots[i];
@@ -515,7 +537,13 @@ export function tickGame(
   // 6. Check jam
   const allSlotsFull = state.slots.every((s) => s !== null);
   if (allSlotsFull && state.ants.length === 0) {
-    const exposedAfter = getExposedCells(state.grid, state.exposureMode, state.crates);
+    const exposedAfter = getExposedCells(
+      state.grid,
+      state.exposureMode,
+      state.crates,
+      state.streamGrid,
+      state.streamUnlocked ?? true,
+    );
     const exposedColors = new Set(exposedAfter.map((c) => c.color));
     const anySlotCanAct = state.slots.some(
       (s) => s !== null && s.remaining > 0 && exposedColors.has(s.color),
@@ -606,6 +634,9 @@ export function applyClearColor(state: GameState, targetColor: ColorId): boolean
         state.grid[r][c] = null;
         state.iceGrid[r][c] = false;
         state.clearedPixels++;
+        if (state.conduit && r === state.conduit.row && c === state.conduit.col) {
+          state.streamUnlocked = true;
+        }
         state.reservedKeys.delete(cellKey(r, c));
         spawnPopParticles(state, r, c, targetColor);
         for (const crate of state.crates) {

@@ -100,6 +100,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         gameState.grid,
         gameState.exposureMode,
         gameState.crates,
+        gameState.streamGrid,
+        gameState.streamUnlocked ?? true,
       );
       const activeSlotColors = new Set(
         gameState.slots.filter((s) => s !== null && s.remaining > 0).map((s) => s!.color),
@@ -146,7 +148,26 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           }
 
           const color = gameState.grid[r][c];
-          if (!color) continue;
+          if (!color) {
+            // Draw active Crystal Stream Blocker barrier when locked
+            if (!gameState.streamUnlocked && gameState.streamGrid?.[r]?.[c]) {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+              ctx.beginPath();
+              ctx.roundRect(x + 1, y + 1, cellSize - 2, cellSize - 2, Math.max(2, cellSize * 0.22));
+              ctx.fill();
+              ctx.fillStyle = 'rgba(168, 85, 247, 0.78)';
+              ctx.beginPath();
+              ctx.roundRect(
+                x + cellSize * 0.24,
+                y + cellSize * 0.24,
+                cellSize * 0.52,
+                cellSize * 0.52,
+                Math.max(1.5, cellSize * 0.14),
+              );
+              ctx.fill();
+            }
+            continue;
+          }
 
           const isExposed = exposedSet.has(`${r},${c}`);
           const highlight =
@@ -163,6 +184,24 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               frozen,
             );
             ctx.drawImage(stamp, x, y, cellSize, cellSize + extrudeDepth + 2);
+
+            // Highlight Conduit node linked to Stream Blocker
+            if (
+              !gameState.streamUnlocked &&
+              gameState.conduit &&
+              gameState.conduit.row === r &&
+              gameState.conduit.col === c
+            ) {
+              const cx = x + cellSize / 2;
+              const cy = y + cellSize / 2;
+              ctx.fillStyle = '#fde047';
+              ctx.strokeStyle = '#1e1b4b';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(cx, cy, Math.max(3, cellSize * 0.28), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
 
             if (highlight && (skin !== 'ants' || gameState.activeMode === 'clearColor')) {
               ctx.strokeStyle =

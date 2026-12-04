@@ -362,50 +362,231 @@ function upscaleGrid2x(src: Grid): Grid {
   return out;
 }
 
-function generateProceduralGrid(levelNumber: number, rand: () => number): Grid {
-  const size = levelNumber < 20 ? 24 : 28;
-  const paletteChoices: ColorId[] = [
-    'red',
-    'orange',
-    'yellow',
-    'green',
-    'cyan',
-    'blue',
-    'purple',
-    'pink',
-    'dark',
-    'white',
-  ];
+interface ObjectSpec {
+  name: string;
+  palettes: Record<string, ColorId>[];
+  draw: (size: number, p: Record<string, ColorId>, weave: boolean) => Grid;
+}
 
-  // Pick 5-7 colors for this level
-  const shuffled = [...paletteChoices].sort(() => rand() - 0.5);
-  const levelColors = shuffled.slice(0, 5 + (levelNumber % 3));
-
-  const grid: Grid = Array.from({ length: size }, () =>
-    Array.from({ length: size }, () => null),
-  );
-
-  // Create symmetric pixel art motif
-  const half = Math.ceil(size / 2);
-  const centerR = (size - 1) / 2;
-  const centerC = (size - 1) / 2;
-
-  for (let r = 1; r < size - 1; r++) {
-    for (let c = 1; c < half; c++) {
-      const dist = Math.hypot(r - centerR, c - centerC) / (size * 0.45);
-      if (dist < 0.95 && rand() > dist * 0.45) {
-        const ringIdx = Math.min(
-          levelColors.length - 1,
-          Math.floor(dist * levelColors.length + rand() * 0.6),
-        );
-        const color = levelColors[ringIdx];
-        grid[r][c] = color;
-        grid[r][size - 1 - c] = color;
+const PROCEDURAL_OBJECTS: ObjectSpec[] = [
+  {
+    name: 'Space Rocket',
+    palettes: [
+      { outline: 'dark', body1: 'white', body2: 'blue', accent: 'red', window: 'cyan', flame1: 'orange', flame2: 'yellow' },
+      { outline: 'dark', body1: 'white', body2: 'purple', accent: 'pink', window: 'cyan', flame1: 'orange', flame2: 'yellow' },
+    ],
+    draw(size, p, weave) {
+      const g: Grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      const cx = (size - 1) / 2;
+      for (let r = 1; r < size - 1; r++) {
+        for (let c = 1; c < size - 1; c++) {
+          const dx = Math.abs(c - cx);
+          if (r >= 1 && r <= 7) {
+            const halfW = (r - 0.5) * 0.65;
+            if (dx <= halfW) {
+              g[r][c] = dx > halfW - 1.1 ? p.outline : r <= 4 ? p.accent : weave && r === 6 ? p.body2 : p.accent;
+            }
+          }
+          if (r >= 8 && r <= 18) {
+            const halfW = 4.6;
+            if (dx <= halfW) {
+              if (dx > halfW - 1.1) g[r][c] = p.outline;
+              else if (Math.hypot(c - cx, r - 11.5) <= 2.3) {
+                g[r][c] = Math.hypot(c - cx, r - 11.5) > 1.5 ? p.outline : p.window;
+              } else if (weave && (r % 3 === 0 || ((r + c) % 4 === 0 && r > 14))) {
+                g[r][c] = p.body2;
+              } else {
+                g[r][c] = p.body1;
+              }
+            }
+            if (r >= 14 && dx > halfW && dx <= halfW + (r - 13) * 0.72) {
+              g[r][c] = dx > halfW + (r - 13) * 0.72 - 1.1 || r === 18 ? p.outline : p.accent;
+            }
+          }
+          if (r >= 19 && r <= 24) {
+            const fw = Math.max(0.5, 3.6 - (r - 19) * 0.62);
+            if (dx <= fw) g[r][c] = dx <= fw * 0.48 ? p.flame2 : p.flame1;
+          }
+        }
       }
-    }
-  }
+      return g;
+    },
+  },
+  {
+    name: 'Stone Castle',
+    palettes: [
+      { outline: 'dark', wall1: 'white', wall2: 'cyan', roof: 'purple', gate: 'orange', gem: 'yellow' },
+      { outline: 'dark', wall1: 'white', wall2: 'blue', roof: 'red', gate: 'orange', gem: 'yellow' },
+    ],
+    draw(size, p, weave) {
+      const g: Grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      const cx = (size - 1) / 2;
+      for (let r = 2; r < size - 2; r++) {
+        for (let c = 2; c < size - 2; c++) {
+          const dx = Math.abs(c - cx);
+          const inSideTower = dx >= 5 && dx <= 9.5;
+          const inKeep = dx <= 4.8;
+          if (inSideTower && r >= 3 && r <= 7) {
+            const rw = (r - 2.5) * 0.55;
+            if (Math.abs(dx - 7.25) <= rw) g[r][c] = p.roof;
+          }
+          if (inKeep && r >= 2 && r <= 6) {
+            const rw = (r - 1.5) * 0.9;
+            if (dx <= rw) g[r][c] = weave && r % 2 === 0 ? p.gem : p.roof;
+          }
+          if ((inSideTower && r >= 8 && r <= 22) || (inKeep && r >= 7 && r <= 22)) {
+            const isBorder = r === 22 || dx > 8.6 || (r === 8 && inSideTower) || (r === 7 && inKeep);
+            if (isBorder) g[r][c] = p.outline;
+            else if (dx <= 2.3 && r >= 16) g[r][c] = r === 16 || dx > 1.5 ? p.outline : p.gate;
+            else if (dx <= 1.2 && r >= 10 && r <= 12) g[r][c] = p.gem;
+            else if (weave && ((r % 2 === 0 && c % 3 === 0) || (r % 2 === 1 && (c + 1) % 3 === 0))) g[r][c] = p.wall2;
+            else g[r][c] = p.wall1;
+          }
+        }
+      }
+      return g;
+    },
+  },
+  {
+    name: 'Monarch Butterfly',
+    palettes: [
+      { outline: 'dark', wing1: 'orange', wing2: 'yellow', spot: 'white', accent: 'pink', body: 'purple' },
+      { outline: 'dark', wing1: 'cyan', wing2: 'blue', spot: 'white', accent: 'purple', body: 'yellow' },
+    ],
+    draw(size, p, weave) {
+      const g: Grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      const cx = (size - 1) / 2;
+      for (let r = 3; r < size - 3; r++) {
+        for (let c = 2; c < size - 2; c++) {
+          const dx = Math.abs(c - cx);
+          if (dx <= 1.1 && r >= 6 && r <= 20) {
+            g[r][c] = r <= 8 ? p.outline : p.body;
+            continue;
+          }
+          if (r >= 3 && r <= 5 && Math.abs(dx - (6 - r)) < 0.8) {
+            g[r][c] = p.outline;
+            continue;
+          }
+          const uDist = Math.hypot((dx - 6.2) / 5.4, (r - 9.5) / 5.0);
+          const lDist = Math.hypot((dx - 5.0) / 4.2, (r - 17.0) / 4.3);
+          if (dx >= 1.2 && (uDist <= 1.0 || lDist <= 1.0)) {
+            const edge = uDist > 0.84 && lDist > 0.84;
+            const spot1 = Math.hypot(dx - 6.8, r - 9.2) < 1.8;
+            const spot2 = Math.hypot(dx - 4.8, r - 17.2) < 1.5;
+            const vein =
+              weave &&
+              (Math.abs(r - 12 - dx * 0.55) < 0.7 || Math.abs(r - 14 + dx * 0.45) < 0.7);
+            if (edge || vein) g[r][c] = p.outline;
+            else if (spot1) g[r][c] = p.spot;
+            else if (spot2) g[r][c] = p.accent;
+            else g[r][c] = uDist <= 1.0 ? p.wing1 : p.wing2;
+          }
+        }
+      }
+      return g;
+    },
+  },
+  {
+    name: 'Coastal Lighthouse',
+    palettes: [
+      { outline: 'dark', stripe1: 'white', stripe2: 'red', light: 'yellow', rock: 'purple', sea: 'cyan' },
+      { outline: 'dark', stripe1: 'white', stripe2: 'blue', light: 'yellow', rock: 'green', sea: 'cyan' },
+    ],
+    draw(size, p, weave) {
+      const g: Grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      const cx = (size - 1) / 2;
+      for (let r = 2; r < size - 2; r++) {
+        for (let c = 2; c < size - 2; c++) {
+          const dx = Math.abs(c - cx);
+          if (r >= 21) {
+            g[r][c] = weave && (r + c) % 4 === 0 ? p.stripe1 : p.sea;
+            continue;
+          }
+          if (r >= 18 && dx <= 7.5 + (r - 18)) {
+            g[r][c] = weave && (r + c) % 3 === 0 ? p.outline : p.rock;
+            continue;
+          }
+          if (r >= 2 && r <= 4 && dx <= (r - 1.2) * 1.1) {
+            g[r][c] = p.stripe2;
+            continue;
+          }
+          if (r >= 5 && r <= 7 && dx <= 3.0) {
+            g[r][c] = dx > 2.1 ? p.outline : p.light;
+            continue;
+          }
+          if (r >= 4 && r <= 8 && dx > 3.2 && dx <= 10.5 && Math.abs(r - 6) <= (dx - 2) * 0.36) {
+            if (weave && c % 2 === 0) g[r][c] = p.light;
+            continue;
+          }
+          if (r >= 8 && r <= 17) {
+            const tw = 2.6 + (r - 8) * 0.22;
+            if (dx <= tw) {
+              if (dx > tw - 0.95) g[r][c] = p.outline;
+              else {
+                const band = weave
+                  ? Math.floor((r + (c - cx) * 0.45) / 2.5)
+                  : Math.floor(r / 3);
+                g[r][c] = band % 2 === 0 ? p.stripe1 : p.stripe2;
+              }
+            }
+          }
+        }
+      }
+      return g;
+    },
+  },
+  {
+    name: 'Enchanted Potion',
+    palettes: [
+      { outline: 'dark', glass: 'cyan', liquid1: 'purple', liquid2: 'pink', bubble: 'white', cork: 'orange', rim: 'yellow' },
+      { outline: 'dark', glass: 'white', liquid1: 'green', liquid2: 'cyan', bubble: 'yellow', cork: 'orange', rim: 'purple' },
+    ],
+    draw(size, p, weave) {
+      const g: Grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      const cx = (size - 1) / 2;
+      for (let r = 2; r < size - 2; r++) {
+        for (let c = 3; c < size - 3; c++) {
+          const dx = Math.abs(c - cx);
+          if (r >= 2 && r <= 4 && dx <= 2.3) {
+            g[r][c] = p.cork;
+          } else if (r >= 5 && r <= 6 && dx <= 3.3) {
+            g[r][c] = p.rim;
+          } else if (r >= 7 && r <= 10 && dx <= 2.5) {
+            g[r][c] = dx > 1.6 ? p.outline : p.glass;
+          } else if (r >= 11 && r <= 22) {
+            const dist = Math.hypot(dx / 8.5, (r - 16.5) / 6.2);
+            if (dist <= 1.0) {
+              if (dist > 0.85) g[r][c] = p.outline;
+              else if (r <= 13) g[r][c] = p.glass;
+              else {
+                const b1 = Math.hypot(c - (cx - 2.5), r - 17) < 1.6;
+                const b2 = Math.hypot(c - (cx + 2.2), r - 19) < 1.3;
+                if (b1 || b2) g[r][c] = p.bubble;
+                else if (weave && ((r + c) % 3 === 0 || r >= 19)) g[r][c] = p.liquid2;
+                else g[r][c] = p.liquid1;
+              }
+            }
+          }
+        }
+      }
+      return g;
+    },
+  },
+];
 
-  return grid;
+function generateProceduralGrid(
+  levelNumber: number,
+  difficulty: DifficultyTier,
+  rand: () => number,
+): { grid: Grid; label: string } {
+  const size = 26;
+  const spec = PROCEDURAL_OBJECTS[(levelNumber - 1) % PROCEDURAL_OBJECTS.length];
+  const palette = spec.palettes[Math.floor(rand() * spec.palettes.length)];
+  const weave = difficulty !== 'relaxed';
+  return {
+    grid: spec.draw(size, palette, weave),
+    label: `${spec.name} #${levelNumber - TEMPLATES.length}`,
+  };
 }
 
 /**
@@ -418,11 +599,49 @@ function buildObstaclesAndIce(
   difficulty: DifficultyTier,
   exposureMode: ExposureMode,
   rand: () => number,
-): { iceGrid: boolean[][]; crates: CrateBlocker[] } {
+): {
+  iceGrid: boolean[][];
+  crates: CrateBlocker[];
+  streamGrid?: boolean[][];
+  conduit?: { row: number; col: number } | null;
+} {
   const rows = grid.length;
   const cols = rows > 0 ? grid[0].length : 0;
   const iceGrid = grid.map((row) => row.map(() => false));
   const crates: CrateBlocker[] = [];
+  let streamGrid: boolean[][] | undefined;
+  let conduit: { row: number; col: number } | null = null;
+
+  // Stream Blocker + Map Conduit for procedural perimeter boards on Standard/Master
+  const useStream =
+    exposureMode !== 'frontOnly' &&
+    difficulty !== 'relaxed' &&
+    levelNumber > TEMPLATES.length &&
+    rows >= 16;
+
+  if (useStream) {
+    streamGrid = grid.map((row) => row.map(() => false));
+    const midR = Math.floor(rows * 0.52);
+    for (let c = Math.floor(cols * 0.24); c <= Math.floor(cols * 0.76); c++) {
+      if (grid[midR][c] !== null) {
+        grid[midR][c] = null;
+        streamGrid[midR][c] = true;
+      }
+    }
+    const conduitCandidates: { row: number; col: number }[] = [];
+    for (let r = 2; r < midR - 1; r++) {
+      for (let c = 2; c < cols - 2; c++) {
+        if (grid[r][c] !== null && (r <= 6 || c <= 6 || c >= cols - 7)) {
+          conduitCandidates.push({ row: r, col: c });
+        }
+      }
+    }
+    if (conduitCandidates.length > 0) {
+      conduit = conduitCandidates[Math.floor(rand() * conduitCandidates.length)];
+    } else {
+      streamGrid = undefined;
+    }
+  }
 
   // Crates / Rope-Anchor Blockers: Standard (Lv 3+) & Master (Lv 2+)
   const wantCrates =
@@ -523,7 +742,7 @@ function buildObstaclesAndIce(
     }
   }
 
-  return { iceGrid, crates };
+  return { iceGrid, crates, streamGrid, conduit };
 }
 
 /**
@@ -539,12 +758,15 @@ function buildSolvableQueue(
   difficulty: DifficultyTier = 'standard',
   iceGrid?: boolean[][],
   crates: CrateBlocker[] = [],
+  streamGrid?: boolean[][],
+  conduit: { row: number; col: number } | null = null,
 ): SupplyColumns {
   const sim: Grid = grid.map((row) => [...row]);
   const simIce: boolean[][] = iceGrid
     ? iceGrid.map((row) => [...row])
     : grid.map((row) => row.map(() => false));
   const simCrates: CrateBlocker[] = crates.map((c) => ({ ...c }));
+  let streamUnlocked = !conduit;
 
   const columns: SupplyColumns = [[], [], [], []];
   let boxSeq = 1;
@@ -594,6 +816,9 @@ function buildSolvableQueue(
         if (used >= targetHits) break;
       }
       sim[p.row][p.col] = null;
+      if (conduit && p.row === conduit.row && p.col === conduit.col) {
+        streamUnlocked = true;
+      }
       damageNearbyCrates(p.row, p.col);
       used++;
     }
@@ -601,7 +826,7 @@ function buildSolvableQueue(
   };
 
   while (true) {
-    const exposed = getExposedCells(sim, exposureMode, simCrates);
+    const exposed = getExposedCells(sim, exposureMode, simCrates, streamGrid, streamUnlocked);
     if (exposed.length === 0) break;
 
     const byColor = new Map<ColorId, { row: number; col: number }[]>();
@@ -618,6 +843,40 @@ function buildSolvableQueue(
     }
     colors.sort((a, b) => (byColor.get(b)?.length ?? 0) - (byColor.get(a)?.length ?? 0));
 
+    const equalTrios: [number, number, number][] = [];
+    for (let c = 0; c < 2; c++) {
+      if (
+        columns[c].length === columns[c + 1].length &&
+        columns[c + 1].length === columns[c + 2].length
+      ) {
+        equalTrios.push([c, c + 1, c + 2]);
+      }
+    }
+
+    // Rare 3-box linked Trio on Master tier (adjacent equal-height columns)
+    if (
+      difficulty === 'master' &&
+      exposureMode !== 'frontOnly' &&
+      colors.length >= 3 &&
+      equalTrios.length > 0 &&
+      rand() < 0.14
+    ) {
+      const [c1, c2, c3] = equalTrios[Math.floor(rand() * equalTrios.length)];
+      const colA = colors[0];
+      const colB = colors[Math.floor(colors.length / 2)];
+      const colC = colors[colors.length - 1];
+      const actA = peelPerimeterHits(byColor.get(colA)!, Math.min(countHits(byColor.get(colA)!), maxBatch));
+      const actB = peelPerimeterHits(byColor.get(colB)!, Math.min(countHits(byColor.get(colB)!), maxBatch));
+      const actC = peelPerimeterHits(byColor.get(colC)!, Math.min(countHits(byColor.get(colC)!), maxBatch));
+      if (actA > 0 && actB > 0 && actC > 0) {
+        const linkId = `link_${levelNumber}_${linkSeq++}`;
+        columns[c1].push({ id: `box_${levelNumber}_${boxSeq++}`, color: colA, count: actA, linkedGroupId: linkId });
+        columns[c2].push({ id: `box_${levelNumber}_${boxSeq++}`, color: colB, count: actB, linkedGroupId: linkId });
+        columns[c3].push({ id: `box_${levelNumber}_${boxSeq++}`, color: colC, count: actC, linkedGroupId: linkId });
+        continue;
+      }
+    }
+
     const equalPairs: [number, number][] = [];
     for (let c = 0; c < 3; c++) {
       if (columns[c].length === columns[c + 1].length) {
@@ -628,7 +887,10 @@ function buildSolvableQueue(
     // Progressively create linked pairs from two concurrently exposed colours
     if (linkChance > 0 && colors.length >= 2 && equalPairs.length > 0 && rand() < linkChance) {
       const colorA = colors[0];
-      const colorB = colors[1 + Math.floor(rand() * (colors.length - 1))];
+      const colorB =
+        difficulty === 'master'
+          ? colors[colors.length - 1]
+          : colors[1 + Math.floor(rand() * (colors.length - 1))];
       const candA = byColor.get(colorA)!;
       const candB = byColor.get(colorB)!;
 
@@ -820,8 +1082,8 @@ export function getLevel(
     };
   }
 
-  const grid = generateProceduralGrid(safeNum, rand);
-  const { iceGrid, crates } = buildObstaclesAndIce(
+  const { grid, label } = generateProceduralGrid(safeNum, difficulty, rand);
+  const { iceGrid, crates, streamGrid, conduit } = buildObstaclesAndIce(
     grid,
     safeNum,
     difficulty,
@@ -836,13 +1098,17 @@ export function getLevel(
     difficulty,
     iceGrid,
     crates,
+    streamGrid,
+    conduit,
   );
   return {
     levelNumber: safeNum,
-    name: `Endless #${safeNum - TEMPLATES.length}`,
+    name: label,
     grid,
     iceGrid,
     crates,
+    streamGrid,
+    conduit,
     columns,
     difficulty,
     isProcedural: true,
